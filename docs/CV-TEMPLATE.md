@@ -1,6 +1,5 @@
 # Sai Sri Vaibhav — CV template (portfolio edition)
-Berlin · rssvaibhav2000@gmail.com · linkedin.com/in/rssvaibhav
-<!-- Add github.com/rssvaibhav2000-dot/ai-portfolio here only after the repo is pushed; it is not live yet. -->
+Berlin · rssvaibhav2000@gmail.com · linkedin.com/in/rssvaibhav · github.com/rssvaibhav2000-dot/AI-Portfolio
 
 ## AI products (built, tested, free local route)
 - AANVI personal agent + GLANCE memory layer (SQLite, TF-IDF recall with provenance, permissions, dedupe, contradiction flags)
