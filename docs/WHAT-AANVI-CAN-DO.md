@@ -22,6 +22,7 @@ Your whole day on one screen, talk-first: tap Talk, speak, and reminders, memori
 - Timed reminders with snooze, and phone notifications while Aanvi is open
 - Tasks with due dates and importance, ticked off or deleted
 - Search everything: memories, tasks, lists, shared notes, approvals, your words, background checks
+- Due-payments dashboard: bills spotted in Gmail or told to Aanvi, with totals and overdue flags; approve one and she prepares your bank handoff sheet
 - Install on your home screen like an app (one tap on Android; Share, Add to Home Screen on iPhone)
 
 Try: `daily brief` · `remind me to call mum tomorrow at 5pm` · `today`
@@ -85,16 +86,20 @@ Honest limit: Two phones see the same NEAR on the same Aanvi address and profile
 
 ## FINTRACE — check your money
 
-A second pair of eyes on your money: upload a bank statement and she points out entries worth checking, with the exact line each came from.
+A second pair of eyes on your money: upload a bank statement and she points out entries worth checking; bills due from Gmail or your own words wait on TODAY for your approval.
 
 - Upload a PDF bank statement or CSV ledger, drag-and-drop; the file never leaves this device
 - Flags the same payment twice, very large amounts, suspiciously round numbers and weekend entries
 - Where the money went, by person and category; totals that reconcile against the balance you expect
 - An extra check on whether the numbers look natural, and a report you can save
+- Due payments: scan Gmail (read-only, APPS) for bills, paste a bill, or tell her — I owe City Power €84.20 due tomorrow — and it lands on the TODAY dashboard
+- Approve a due payment and she prepares a bank handoff sheet to check and type into your own bank app; then you mark it paid here
 
-Try: `Upload your statement in FINTRACE, or paste a list of payments`
+Try: `I owe City Power €84.20 due tomorrow` · `due payments` · `approve payment 1` · `Upload your statement in FINTRACE`
 Honest limit: Scanned paper statements cannot be read yet; use the PDF your bank app downloads
 Honest limit: Flags are prompts to check, not proof of wrongdoing
+Honest limit: She never links your bank, stores bank credentials, cards or a full IBAN, or moves money: approving only prepares the handoff, you confirm in your bank with your PIN/fingerprint. Real bank linking needs a licensed provider and its own security review
+Honest limit: A bill spotted in Gmail is a candidate, not proof: always check it against the invoice before paying
 
 ## WORLDLENS — understand foreign words
 

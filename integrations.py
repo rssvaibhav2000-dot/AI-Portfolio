@@ -271,6 +271,7 @@ def export_bundle(agent, profile=None):
         "tasks": [dict(t) for t in agent.tasks],
         "lists": agent.lists_view(),
         "ledger": [dict(e) for e in agent.ledger],
+        "payments": [dict(e) for e in getattr(agent, "payments", [])],
         "glossary": dict(agent.glossary),
         "persona": dict(getattr(agent, "persona", {}) or {}),
         "history": [dict(h) for h in
@@ -345,6 +346,21 @@ def import_bundle(agent, bundle):
                 "amount": entry.get("amount") or 0,
                 "status": entry.get("status") or "approval_required"})
             known_ledger.add((entry.get("action"), entry.get("amount")))
+    for entry in bundle.get("payments") or []:
+        if isinstance(entry, dict) and entry.get("payee"):
+            try:
+                added = agent.add_payment(entry, source=entry.get(
+                    "source") or "manual")
+            except (ValueError, TypeError):
+                continue
+            if not added.get("duplicate") and entry.get(
+                    "status") in ("paid_marked", "dismissed",
+                                   "approved_handoff"):
+                agent.decide_payment(
+                    added["id"],
+                    "mark_paid" if entry["status"] == "paid_marked"
+                    else "dismiss" if entry["status"] == "dismissed"
+                    else "approve")
     saved_persona = bundle.get("persona")
     if isinstance(saved_persona, dict) and hasattr(agent, "persona"):
         # Learned profile travels with the user; local explicit

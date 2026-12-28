@@ -32,6 +32,11 @@ no network calls out. JSON API:
     POST /api/tasks        {"action": "add"|"done"|"delete", ...}
     POST /api/lists        {"action": "toggle"|"remove", "list", "item"}
     POST /api/ledger       {"action": "approve"|"reject", "id": n}
+    POST /api/payments     {"action": "list"|"add"|"import_text"|
+                            "gmail_scan"|"approve"|"mark_paid"|
+                            "dismiss"|"reopen"|"delete", ...}
+                            due payments; approve = bank handoff,
+                            never a payment
     POST /api/brief        {}  -> daily brief lines + today
     POST /api/reminders    {"action": "list"|"add"|"snooze"|"done", ...}
     POST /api/checks       {"action": "list"|"add"|"run"|"pause"|
@@ -86,6 +91,7 @@ def _state(agent):
         "tasks": [dict(t) for t in agent.tasks],
         "lists": agent.lists_view(),
         "ledger": [dict(entry) for entry in agent.ledger],
+        "payments": agent.payments_summary(),
         "glossary": dict(agent.glossary),
         "persona": persona_mod.public_profile(agent.persona),
         "today": agent.today(),
@@ -109,6 +115,24 @@ def seed_demo(agent):
     agent.command("add Oat Milk to Groceries")
     agent.command("add Coffee to Groceries")
     agent.command("request pay rent 500")
+    if not agent.payments:
+        import datetime as _dt2
+        agent.add_payment(
+            {"payee": "City Power (sample)", "amount": 84.20,
+             "currency": "EUR",
+             "due": (_dt2.date.today()
+                     + _dt2.timedelta(days=2)).isoformat(),
+             "reference": "INV-1042",
+             "source_detail": "Sample bill — approve to see the "
+                              "bank handoff"}, source="manual")
+        agent.add_payment(
+            {"payee": "Broadband Co (sample)", "amount": 39.99,
+             "currency": "EUR",
+             "due": (_dt2.date.today()
+                     + _dt2.timedelta(days=6)).isoformat(),
+             "reference": "BB-778",
+             "source_detail": "Sample, as if spotted in Gmail"},
+            source="gmail")
     agent.command("remind me to call mum today at 6pm")
     if not agent.checks:
         try:
@@ -178,6 +202,9 @@ _DIRECT_HISTORY = {
     "/api/tasks": ("today", {"add", "done", "undone", "delete"}),
     "/api/lists": ("today", {"toggle", "remove"}),
     "/api/ledger": ("today", {"approve", "reject"}),
+    "/api/payments": ("fintrace", {"add", "import_text", "gmail_scan",
+                                   "approve", "mark_paid", "dismiss",
+                                   "reopen", "delete"}),
     "/api/glance": ("glance", {"capture", "recall", "summarize",
                                "import", "contradictions", "pin",
                                "delete", "permission"}),
@@ -213,7 +240,7 @@ _DIRECT_HISTORY = {
 
 def _direct_summary(path, action, data, result):
     bits = [str(data.get(k)) for k in
-            ("text", "query", "title", "name", "service", "person",
+            ("text", "query", "title", "name", "service", "person", "payee",
              "url", "prompt", "word", "item", "list")
             if isinstance(data.get(k), str) and data.get(k).strip()]
     label = (action or path.rsplit("/", 1)[-1]).replace("_", " ")
@@ -459,6 +486,48 @@ def _handle_api(agent, path, data, ctx=None):
             raise ValueError(f"unknown ledger action {action!r}")
         entry = agent.decide_ledger(int(data["id"]), action == "approve")
         return {"entry": entry, "state": _state(agent)}
+    if path == "/api/payments":
+        action = data.get("action") or "list"
+        if action == "list":
+            return {"payments": agent.payments_summary(),
+                    "state": _state(agent)}
+        if action == "add":
+            entry = agent.add_payment({
+                "payee": _require(data, "payee", str),
+                "amount": _number(data, "amount", 0),
+                "currency": data.get("currency") or "EUR",
+                "due": data.get("due") or None,
+                "reference": data.get("reference") or "",
+            }, source="manual")
+            return {"payment": entry,
+                    "payments": agent.payments_summary(),
+                    "state": _state(agent)}
+        if action == "import_text":
+            entry = agent.add_payment_text(
+                _require(data, "text", str), source="told")
+            return {"payment": entry,
+                    "payments": agent.payments_summary(),
+                    "state": _state(agent)}
+        if action == "gmail_scan":
+            manager = (ctx or {}).get("connectors")
+            if manager is None:
+                raise ValueError(
+                    "Connect Gmail in APPS first — then I can "
+                    "scan it for bills.")
+            found = manager.gmail_bills(
+                int(data.get("limit") or 10))
+            imported = agent.import_payment_candidates(
+                found["candidates"], source="gmail")
+            return {**imported, "scanned": found["scanned"],
+                    "payments": agent.payments_summary(),
+                    "state": _state(agent)}
+        if action in ("approve", "mark_paid", "dismiss",
+                      "reopen", "delete"):
+            result = agent.decide_payment(int(data["id"]), action)
+            return {**result,
+                    "payments": agent.payments_summary(),
+                    "state": _state(agent)}
+        raise ValueError(f"unknown payments action {action!r}")
     if path == "/api/glance":
         action = _require(data, "action", str)
         store = agent.memory

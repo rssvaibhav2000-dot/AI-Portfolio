@@ -26,6 +26,7 @@ from .features import Near, worldlens
 from . import browser_checks
 from . import persona as persona_mod
 from . import capabilities as capabilities_mod
+from . import payments as payments_mod
 
 LANG = {
     "telugu": ["meeru", "ela", "unnaru", "dhanyavadalu"],
@@ -167,6 +168,7 @@ class Aanvi:
         self.tasks = []          # dicts: id, text, done, due, priority
         self.lists = {}          # name -> [{text, done}]
         self.ledger = []         # dicts: id, action, amount, status
+        self.payments = []       # due payments (see payments.py)
         self.glossary = {}       # user's own WORLDLENS words
         self.near = Near()
         self.persona = persona_mod.default_profile()
@@ -207,6 +209,9 @@ class Aanvi:
                       if isinstance(v, list)}
         self.ledger = [e for e in state.get("ledger", [])
                        if isinstance(e, dict) and e.get("action")]
+        self.payments = [e for e in state.get("payments", [])
+                         if isinstance(e, dict) and e.get("payee")
+                         and isinstance(e.get("amount"), (int, float))]
         self.glossary = {str(k): str(v) for k, v in
                          (state.get("glossary") or {}).items()}
         saved_persona = state.get("persona")
@@ -253,6 +258,7 @@ class Aanvi:
             self.last_money = state["last_money"]
         ids = [t.get("id", 0) for t in self.tasks] + \
               [e.get("id", 0) for e in self.ledger] + \
+              [e.get("id", 0) for e in self.payments] + \
               [c.get("id", 0) for c in self.checks] + \
               [x.get("id", 0) for x in self.proposals] + \
               [x.get("id", 0) for x in self.skills] + \
@@ -267,7 +273,8 @@ class Aanvi:
             return
         state = {
             "tasks": self.tasks, "lists": self.lists,
-            "ledger": self.ledger, "glossary": self.glossary,
+            "ledger": self.ledger, "payments": self.payments,
+            "glossary": self.glossary,
             "near": {"consent": self.near.consent,
                      "items": self.near.items,
                      "dates": self.near.dates,
@@ -471,6 +478,147 @@ class Aanvi:
                 self.save()
                 return dict(entry)
         raise ValueError(f"no ledger entry with id {entry_id}")
+
+    # -- due payments (Gmail-spotted or user-told; never paid here) -----
+    def add_payment(self, fields, source="told"):
+        """Record a due payment; dedupes Gmail re-scans. Never pays."""
+        if not isinstance(fields, dict):
+            raise ValueError("payment fields expected")
+        amount = fields.get("amount")
+        if (isinstance(amount, bool)
+                or not isinstance(amount, (int, float))
+                or not math.isfinite(amount) or amount <= 0):
+            raise ValueError("payment amount must be a positive number")
+        payee = payments_mod.redact_secrets(
+            str(fields.get("payee") or "Unknown payee"))[:80]
+        due = fields.get("due") or None
+        if due:
+            datetime.date.fromisoformat(due)
+        message_id = str(fields.get("message_id") or "")[:120]
+        for old in self.payments:
+            same_mail = message_id and old.get("message_id") == message_id
+            same_bill = (old.get("status") in ("due", "approved_handoff")
+                         and old.get("payee", "").lower() == payee.lower()
+                         and old.get("amount") == round(float(amount), 2)
+                         and old.get("due") == due
+                         and (old.get("reference") or "")
+                         == str(fields.get("reference") or ""))
+            if same_mail or same_bill:
+                return {**old, "duplicate": True}
+        entry = {
+            "id": self._id(), "payee": payee,
+            "amount": round(float(amount), 2),
+            "currency": str(fields.get("currency") or "EUR")[:3].upper(),
+            "due": due,
+            "reference": payments_mod.redact_secrets(
+                str(fields.get("reference") or ""))[:40],
+            "iban_last4": str(fields.get("iban_last4") or "")[-4:],
+            "source": source if source in ("gmail", "told", "manual")
+            else "told",
+            "source_detail": payments_mod.redact_secrets(
+                str(fields.get("source_detail") or ""))[:160],
+            "message_id": message_id,
+            "status": "due", "created": _today().isoformat(),
+        }
+        self.payments.append(entry)
+        self.save()
+        return dict(entry)
+
+    def add_payment_text(self, text, source="told", sender="",
+                         subject="", message_id=""):
+        fields = payments_mod.parse_payment_text(
+            text, source=source, sender=sender, subject=subject,
+            message_id=message_id)
+        if not fields:
+            raise ValueError(
+                "I could not find an amount in that. Try: "
+                "I owe City Power €84.20 due tomorrow")
+        return self.add_payment(fields, source=source)
+
+    def import_payment_candidates(self, candidates, source="gmail"):
+        added, skipped = [], 0
+        for fields in candidates or []:
+            try:
+                entry = self.add_payment(fields, source=source)
+            except (ValueError, TypeError):
+                skipped += 1
+                continue
+            if entry.get("duplicate"):
+                skipped += 1
+            else:
+                added.append(entry)
+        return {"added": added, "skipped": skipped,
+                "payments": self.due_payments()}
+
+    def due_payments(self, include_done=False):
+        items = [dict(e) for e in self.payments
+                 if include_done or e.get("status")
+                 in ("due", "approved_handoff")]
+        return sorted(items, key=lambda e: (
+            e.get("status") != "due", e.get("due") or "9999-12-31",
+            e.get("id", 0)))
+
+    def payments_summary(self):
+        open_items = self.due_payments()
+        today = _today().isoformat()
+        totals = {}
+        for e in open_items:
+            if e.get("status") == "due":
+                cur = e.get("currency") or "EUR"
+                totals[cur] = round(totals.get(cur, 0) + e["amount"], 2)
+        return {"payments": open_items, "totals": totals,
+                "overdue": [e for e in open_items
+                            if e.get("due") and e["due"] < today
+                            and e.get("status") == "due"],
+                "due_soon": [e for e in open_items
+                             if e.get("due") and today <= e["due"]
+                             <= (_today() + datetime.timedelta(
+                                 days=7)).isoformat()
+                             and e.get("status") == "due"]}
+
+    def _payment(self, payment_id):
+        for entry in self.payments:
+            if entry.get("id") == payment_id:
+                return entry
+        raise ValueError(f"no due payment with id {payment_id}")
+
+    def approve_payment(self, payment_id):
+        """Approve = prepare the bank handoff. No money moves here."""
+        entry = self._payment(payment_id)
+        if entry.get("status") not in ("due", "approved_handoff"):
+            raise ValueError(
+                f"payment {payment_id} is already {entry.get('status')}")
+        entry["status"] = "approved_handoff"
+        entry["approved"] = _today().isoformat()
+        self.save()
+        return {"payment": dict(entry),
+                "handoff": payments_mod.handoff_sheet(entry),
+                "paid": False}
+
+    def decide_payment(self, payment_id, action):
+        entry = self._payment(payment_id)
+        if action == "approve":
+            return self.approve_payment(payment_id)
+        if action == "mark_paid":
+            if entry.get("status") not in ("due", "approved_handoff"):
+                raise ValueError(
+                    f"payment {payment_id} is already "
+                    f"{entry.get('status')}")
+            entry["status"] = "paid_marked"
+            entry["paid_marked"] = _today().isoformat()
+        elif action == "dismiss":
+            entry["status"] = "dismissed"
+            entry["dismissed"] = _today().isoformat()
+        elif action == "reopen":
+            entry["status"] = "due"
+        elif action == "delete":
+            self.payments.remove(entry)
+            self.save()
+            return {"deleted": entry.get("payee")}
+        else:
+            raise ValueError("unknown payment action")
+        self.save()
+        return {"payment": dict(entry)}
 
     # -- reminders ---------------------------------------------------------
     def reminders(self, now=None):
@@ -779,6 +927,7 @@ class Aanvi:
             "no_date": [dict(t) for t in open_tasks if not t["due"]],
             "approvals_waiting": [dict(e) for e in self.ledger
                                   if e["status"] == "approval_required"],
+            "payments": self.payments_summary(),
             "pinned_memories": self.memory.list_memories(pinned_only=True),
             "recent_memories": self.memory.list_memories(limit=5),
             "lists": self.lists_view(),
@@ -807,6 +956,17 @@ class Aanvi:
                 for r in timed[:3]) + ".")
         if day["upcoming"]:
             lines.append(f"Coming up: {names(day['upcoming'])}.")
+        due_pays = [e for e in day["payments"]["payments"]
+                    if e.get("status") == "due"]
+        if due_pays:
+            first = due_pays[0]
+            lines.append(
+                f"{len(due_pays)} payment(s) due — first: "
+                f"{first['payee']} "
+                f"{payments_mod.format_amount(first['amount'], first.get('currency'))}"
+                + (f" by {first['due']}" if first.get("due") else "")
+                + ". Approve on TODAY and I prepare your bank "
+                  "handoff; you pay in your own bank.")
         if day["approvals_waiting"]:
             lines.append(
                 f"{len(day['approvals_waiting'])} thing(s) waiting "
@@ -873,6 +1033,9 @@ class Aanvi:
                          if hit(k) or hit(v)},
             "checks": [dict(c) for c in self.checks
                        if hit(c["url"]) or hit(c.get("keyword", ""))],
+            "payments": [dict(e) for e in self.payments
+                         if hit(e.get("payee", ""))
+                         or hit(e.get("reference", ""))],
         }
 
     # -- command router --------------------------------------------------------
@@ -944,7 +1107,7 @@ class Aanvi:
             return "browser"
         if "near" in keys or "date_plan" in keys or "movie" in keys:
             return "near"
-        if "money" in keys:
+        if "money" in keys or "payment" in keys or "payments" in keys:
             return "fintrace"
         if "ranked" in keys:
             return "buywise"
@@ -987,6 +1150,86 @@ class Aanvi:
         to a module's screen first; the screen stays for detail and
         shows this action in its history afterwards.
         """
+        # -- due payments: Gmail-spotted or user-told -----------------
+        # Approve prepares a bank handoff only; Aanvi never pays.
+        if low in ("due payments", "show due payments", "my bills",
+                   "bills due", "payments due", "what do i owe"):
+            summary = self.payments_summary()
+            items = [e for e in summary["payments"]
+                     if e.get("status") == "due"]
+            return {"module": "fintrace", "payments": summary,
+                    "history_action": "due_payments",
+                    "reply": ("Due: " + "; ".join(
+                        f"{e['payee']} "
+                        f"{payments_mod.format_amount(e['amount'], e.get('currency'))}"
+                        + (f" by {e['due']}" if e.get("due") else "")
+                        + f" (#{e['id']})" for e in items)
+                        + ". Say approve payment <number> and I "
+                          "prepare your bank handoff — you pay in "
+                          "your own bank." if items else
+                        "No payments due. Tell me one — I owe City "
+                        "Power €84.20 due tomorrow — or scan Gmail "
+                        "for bills on TODAY.")}
+        pay_decide = re.match(
+            r"(approve|dismiss|reopen) payment (\d+)$", low)
+        if pay_decide:
+            try:
+                result = self.decide_payment(
+                    int(pay_decide[2]), pay_decide[1])
+            except ValueError as exc:
+                return {"module": "fintrace", "error": str(exc)}
+            if pay_decide[1] == "approve":
+                return {"module": "fintrace", **result,
+                        "history_action": "payment_handoff",
+                        "reply": "Approved — here is your bank "
+                                 "handoff. Nothing has been paid "
+                                 "yet; pay in your own bank, then "
+                                 "say mark payment "
+                                 f"{pay_decide[2]} paid.\n"
+                                 + result["handoff"]}
+            return {"module": "fintrace", **result,
+                    "history_action": "payment_" + pay_decide[1],
+                    "reply": f"Payment {pay_decide[2]} "
+                             f"{pay_decide[1]}d."}
+        pay_paid = re.match(
+            r"mark payment (\d+) (?:as )?paid$", low)
+        if pay_paid:
+            try:
+                result = self.decide_payment(
+                    int(pay_paid[1]), "mark_paid")
+            except ValueError as exc:
+                return {"module": "fintrace", "error": str(exc)}
+            return {"module": "fintrace", **result,
+                    "history_action": "payment_paid_marked",
+                    "reply": "Marked paid — well done. (You paid "
+                             "in your bank; I only kept the record.)"}
+        if re.match(r"(i owe|add due payment|due payment|bill due|"
+                    r"add bill|i have to pay|payment due)\b", low) \
+                or (re.match(r"pay .+ (?:€|\$|₹|£|\d)", low)
+                    and ("due" in low or "bill" in low
+                         or "invoice" in low)):
+            try:
+                entry = self.add_payment_text(stripped, source="told")
+            except ValueError as exc:
+                return {"module": "fintrace", "error": str(exc)}
+            return {"module": "fintrace", "payment": entry,
+                    "payments": self.payments_summary(),
+                    "history_action": "payment_added",
+                    "history_summary":
+                        f"Due payment: {entry['payee']} "
+                        f"{payments_mod.format_amount(entry['amount'], entry.get('currency'))}",
+                    "reply": ("Already on your dashboard: "
+                              if entry.get("duplicate") else
+                              "On your due-payments dashboard: ")
+                             + f"{entry['payee']} "
+                             + payments_mod.format_amount(
+                                 entry["amount"],
+                                 entry.get("currency"))
+                             + (f", due {entry['due']}"
+                                if entry.get("due") else "")
+                             + f" (#{entry['id']}). Approve it on "
+                               "TODAY when ready — I prepare the "
+                               "bank handoff, you pay in your bank."}
         # -- history itself -------------------------------------------
         hist = re.match(
             r"(?:show )?(?:my )?history"
@@ -1111,6 +1354,15 @@ class Aanvi:
             day = self.today()
             lines = [t["text"] for t in
                      day["overdue"] + day["due_today"]][:4]
+            due_pays = [e for e in day["payments"]["payments"]
+                        if e.get("status") == "due"]
+            if due_pays:
+                lines.append(
+                    f"{len(due_pays)} payment(s) due: "
+                    f"{due_pays[0]['payee']} "
+                    + payments_mod.format_amount(
+                        due_pays[0]["amount"],
+                        due_pays[0].get("currency")))
             if day["approvals_waiting"]:
                 lines.append(f"{len(day['approvals_waiting'])} "
                              "waiting for your OK")

@@ -57,7 +57,7 @@ def _f(name, label, secret=True, placeholder=""):
 
 CATALOG = [
     {"id": "gmail", "name": "Gmail", "icon": "✉️", "group": "Google",
-     "what": "See your recent mail without opening Gmail.",
+     "what": "See your recent mail, and scan it for bills due.",
      "kind": "oauth", "provider": "google",
      "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
      "console": "https://console.cloud.google.com/apis/credentials",
@@ -393,6 +393,24 @@ def _bearer(token):
     return {"Authorization": "Bearer " + token}
 
 
+def _gmail_body_text(payload, depth=0):
+    """Plain-text body out of a Gmail payload tree (bounded)."""
+    if not isinstance(payload, dict) or depth > 6:
+        return ""
+    mime = payload.get("mimeType", "")
+    data = (payload.get("body") or {}).get("data") or ""
+    if data and mime in ("text/plain", ""):
+        try:
+            raw = base64.urlsafe_b64decode(
+                data + "=" * (-len(data) % 4))
+            return raw.decode("utf-8", "replace")[:8000]
+        except (ValueError, TypeError):
+            return ""
+    parts = [_gmail_body_text(part, depth + 1)
+             for part in payload.get("parts") or []]
+    return "\n".join(x for x in parts if x)[:8000]
+
+
 class ConnectorManager:
     """Connect / test / read for every app in the catalog."""
 
@@ -578,6 +596,56 @@ class ConnectorManager:
         record = self._refresh(entry, record)
         lines = self._read(entry, record, str(text or "").strip())
         return {"name": entry["name"], "lines": lines,
+                "account": record.get("account", "")}
+
+    def gmail_bills(self, limit=10):
+        """Read-only Gmail scan for bills -> due-payment candidates.
+
+        Searches recent mail for invoice/bill wording, reads those
+        messages, and parses who/how much/when. Nothing is sent,
+        labelled or deleted, and no bank is touched: candidates land
+        on the due-payments dashboard for the user to approve, which
+        only prepares a bank handoff (see aanvi/payments.py).
+        """
+        from aanvi import payments as payments_mod
+        entry = self._entry("gmail")
+        record = self.store.get_connection("gmail")
+        if not record:
+            raise ValueError(
+                "Connect Gmail in APPS first — then I can scan it "
+                "for bills. Or paste a bill on TODAY, or just tell "
+                "me: I owe City Power €84.20 due tomorrow.")
+        record = self._refresh(entry, record)
+        auth = _bearer(self._token(record))
+        query = ("newer_than:90d (invoice OR bill OR \"payment due\" "
+                 "OR \"amount due\" OR Rechnung OR Zahlung OR "
+                 "\"balance due\")")
+        data = self._get(
+            "https://gmail.googleapis.com/gmail/v1/users/me/messages"
+            "?maxResults=%d&q=%s" % (
+                max(1, min(int(limit), 25)),
+                urllib.parse.quote(query)), auth)
+        candidates, scanned = [], 0
+        for msg in data.get("messages", []):
+            detail = self._get(
+                "https://gmail.googleapis.com/gmail/v1/users/me/"
+                "messages/%s?format=full" % msg["id"], auth)
+            scanned += 1
+            payload = detail.get("payload") or {}
+            heads = {h.get("name", "").lower(): h.get("value", "")
+                     for h in payload.get("headers", [])}
+            body = _gmail_body_text(payload) or detail.get(
+                "snippet", "")
+            text = (heads.get("subject", "") + "\n" + body)[:8000]
+            if not payments_mod.looks_like_bill(text):
+                continue
+            fields = payments_mod.parse_payment_text(
+                body, source="gmail", sender=heads.get("from", ""),
+                subject=heads.get("subject", ""),
+                message_id=msg["id"])
+            if fields:
+                candidates.append(fields)
+        return {"candidates": candidates, "scanned": scanned,
                 "account": record.get("account", "")}
 
     def _entry(self, service):

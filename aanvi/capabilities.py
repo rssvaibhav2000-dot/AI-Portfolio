@@ -27,6 +27,9 @@ MODULES = [
             "Tasks with due dates and importance, ticked off or deleted",
             "Search everything: memories, tasks, lists, shared notes, "
             "approvals, your words, background checks",
+            "Due-payments dashboard: bills spotted in Gmail or told "
+            "to Aanvi, with totals and overdue flags; approve one "
+            "and she prepares your bank handoff sheet",
             "Install on your home screen like an app (one tap on "
             "Android; Share, Add to Home Screen on iPhone)",
         ],
@@ -150,8 +153,9 @@ MODULES = [
     {
         "id": "fintrace", "name": "FINTRACE", "tag": "check your money",
         "summary": "A second pair of eyes on your money: upload a bank "
-                   "statement and she points out entries worth checking, "
-                   "with the exact line each came from.",
+                   "statement and she points out entries worth checking; "
+                   "bills due from Gmail or your own words wait on "
+                   "TODAY for your approval.",
         "can": [
             "Upload a PDF bank statement or CSV ledger, drag-and-drop; "
             "the file never leaves this device",
@@ -161,13 +165,27 @@ MODULES = [
             "reconcile against the balance you expect",
             "An extra check on whether the numbers look natural, and a "
             "report you can save",
+            "Due payments: scan Gmail (read-only, APPS) for bills, "
+            "paste a bill, or tell her — I owe City Power €84.20 "
+            "due tomorrow — and it lands on the TODAY dashboard",
+            "Approve a due payment and she prepares a bank handoff "
+            "sheet to check and type into your own bank app; then "
+            "you mark it paid here",
         ],
-        "examples": ["Upload your statement in FINTRACE, or paste a "
-                     "list of payments"],
+        "examples": ["I owe City Power €84.20 due tomorrow",
+                     "due payments", "approve payment 1",
+                     "Upload your statement in FINTRACE"],
         "limits": [
             "Scanned paper statements cannot be read yet; use the PDF "
             "your bank app downloads",
             "Flags are prompts to check, not proof of wrongdoing",
+            "She never links your bank, stores bank credentials, "
+            "cards or a full IBAN, or moves money: approving only "
+            "prepares the handoff, you confirm in your bank with "
+            "your PIN/fingerprint. Real bank linking needs a "
+            "licensed provider and its own security review",
+            "A bill spotted in Gmail is a candidate, not proof: "
+            "always check it against the invoice before paying",
         ],
     },
     {

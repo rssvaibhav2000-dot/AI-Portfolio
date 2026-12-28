@@ -45,6 +45,7 @@ cannot run by itself) and the always-on free route:
 - [Home screen, browser, background checks, NEAR](docs/HOME-SCREEN-AND-BROWSER.md)
 - [What Aanvi can do](docs/WHAT-AANVI-CAN-DO.md)
 - [Connect your apps](docs/CONNECT-YOUR-APPS.md)
+- [Due payments: Gmail bills + bank handoff](docs/DUE-PAYMENTS.md)
 - [Offline and every device](docs/OFFLINE-AND-DEVICES.md)
 - [Free cloud, honestly](docs/FREE-CLOUD.md)
 - [CV bullets](docs/CV-BULLETS.md) · [Job search expansion](docs/JOB-SEARCH-EXPANSION.md)
@@ -77,6 +78,7 @@ route (Oracle Always Free + Tailscale) with honest limits of
 sleeping free tiers. No premium anything, ever.
 **She knows what she can do.** Ask *"what can you do?"* — typed, tapped on TODAY, or out loud — and Aanvi spells out every module with examples and honest limits, from one capability registry (`aanvi/capabilities.py`) that also feeds the capability cards in the AANVI tab, a connected brain's prompt and [docs/WHAT-AANVI-CAN-DO.md](docs/WHAT-AANVI-CAN-DO.md), so she never invents a feature. Ask about one part too: *"what can STUDY do?"*
 **Every module through Aanvi, one history per module.** You never switch screens to use a capability: *"teach me Spanish"* (LEARN), *"compare prices: Shop A 100 + 5 shipping, Shop B 90 + 20"* (BUYWISE), *"check amounts 10, 10, 5000"* (FINTRACE), *"share with Partner: …"*, *"plan date: …"*, *"add movie …"* (NEAR), *"quiz me"*, *"make a ppt about …"* (STUDY), *"show my mail"* (APPS), *"show overlay"*, *"my profile"* — she does it in that module and answers right there. Whichever door you used, asking her or the module's own screen, the action is recorded in that module's history (newest first, marked *via Aanvi* or *direct*), shown at the bottom of its screen, by asking *"history in near"* (any module), and carried in your sync file. Screens stay for detail; Aanvi is the front door.
+**Due payments** live on TODAY: scan Gmail (read-only) for bills, paste one, or tell her *"I owe City Power €84.20 due tomorrow"* — totals, overdue flags and the daily brief keep them in sight. **Approve** prepares a bank handoff sheet to check and type into your own bank app; Aanvi never links your bank, stores credentials or a full IBAN, or moves money. See [docs/DUE-PAYMENTS.md](docs/DUE-PAYMENTS.md).
 **Talk with Aanvi** is a live voice conversation: tap Start
 talking, speak naturally, she listens (with live transcript),
 answers in an emotional voice, does the action — task, memory,
@@ -151,7 +153,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 205 tests
+python3 -m unittest discover -s tests -v   # 217 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -216,6 +218,7 @@ Closing the app no longer wipes your day — guests included.
 |---|---|
 | GLANCE capture/recall/provenance/permissions/dedupe/summarize | real, local SQLite + TF-IDF |
 | FINTRACE PDF/CSV upload, anomalies/duplicates/Benford/entities/evidence | real, local; text-layer PDFs only, no OCR |
+| Due payments (Gmail scan + user-told) | real dashboard; approve prepares bank handoff only — no bank linking, no money moved, no full IBAN stored |
 | AANVI router/tasks/lists/approval ledger/negotiation flags/language | real, local, rule-based |
 | NEAR consent sharing, BUYWISE ranking, WORLDLENS glossary, OVERLAY cards | real local features, small scope |
 | Personal warm learning (name/tone/length/interests, greeting, chat) | real, local, transparent + erasable |

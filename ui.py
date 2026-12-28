@@ -285,7 +285,7 @@ const MODULES = [
  {id:"near", name:"NEAR", tag:"share with someone close",
   blurb:"Long-distance, together: plan dates in both cities, watch films, play and create games, answer the daily prompt. Nothing is shared until the other person says yes."},
  {id:"fintrace", name:"FINTRACE", tag:"check your money",
-  blurb:"Upload a bank statement or a list of payments. We point out entries that look odd — the same payment twice, very large amounts, weekend entries — so you can check them yourself."},
+  blurb:"Upload a bank statement or a list of payments. We point out entries that look odd. Bills due — spotted in Gmail or told to Aanvi — live on TODAY: approve one and she prepares your bank handoff; you pay in your own bank. She never links your bank or moves money."},
  {id:"worldlens", name:"WORLDLENS", tag:"understand foreign words",
   blurb:"Type words you don't know and get plain meanings back."},
  {id:"buywise", name:"BUYWISE", tag:"compare true prices",
@@ -460,6 +460,24 @@ $("#body-today").innerHTML = `
   <div class="row"><button id="notifyBtn">🔔 Allow phone notifications</button>
   <span class="muted small">Or just say: “remind me to call mum tomorrow at 5pm”.</span></div></div>
 </div>
+<div class="card" style="margin-bottom:16px"><h3>💸 Due payments <span>from Gmail, or told to Aanvi</span></h3>
+ <div class="out" id="payOut"></div>
+ <div class="out" id="payHandoff" aria-live="polite"></div>
+ <div class="row"><button class="primary" id="payGmail">✉ Scan Gmail for bills</button>
+ <button id="payPasteToggle">Paste a bill</button>
+ <span class="muted small">Approve prepares a bank handoff sheet — Aanvi never links your bank, never sees your PIN, and never pays. You confirm in your own bank app, then mark paid here.</span></div>
+ <div id="payPaste" hidden>
+  <label>Paste the bill or email text</label>
+  <textarea id="payText" placeholder="Invoice from City Power: €84.20 due 30 Dec, ref INV-1042"></textarea>
+  <div class="row"><button class="primary" id="payImport">Add to dashboard</button></div>
+  <label>…or add it yourself</label>
+  <div class="row"><input id="payPayee" aria-label="Payee" placeholder="Who is it to?">
+  <input id="payAmount" aria-label="Amount" type="number" step="0.01" min="0" placeholder="84.20" style="max-width:130px">
+  <input id="payDue" aria-label="Due date" type="date" style="max-width:180px">
+  <input id="payRef" aria-label="Reference" placeholder="Reference (optional)">
+  <button id="payAdd">Add</button></div>
+  <p class="muted small">Or just tell Aanvi: “I owe City Power €84.20 due tomorrow”.</p></div>
+</div>
 <div class="grid">
  <div class="card"><h3>Add something</h3>
   <div class="row" style="margin-top:0"><input id="tAdd" aria-label="New task" placeholder="book dentist tomorrow">
@@ -517,6 +535,81 @@ function renderReminders(items){
   document.querySelectorAll("[data-rem-done]").forEach(b => b.onclick = async () => {
     renderState((await api("/api/reminders", {action:"done", id:Number(b.dataset.remDone)})).state); });
 }
+/* ---------- due payments: approve = bank handoff, never a payment --- */
+const payMoney = e => ({EUR:"€",USD:"$",INR:"₹",GBP:"£"}[e.currency] || (e.currency + " "))
+  + Number(e.amount).toFixed(2);
+function renderPayments(summary){
+  const el = $("#payOut"); if(!el || !summary) return;
+  const items = summary.payments || [];
+  const today = new Date().toISOString().slice(0,10);
+  const totals = Object.entries(summary.totals || {})
+    .map(([cur,total]) => payMoney({currency:cur, amount:total})).join(" + ");
+  el.innerHTML = items.length
+    ? (totals ? `<p><b>${esc(totals)} due</b> <span class="muted small">approve one and Aanvi prepares your bank handoff — nothing is paid here</span></p>` : "")
+      + "<ul class='clean'>" + items.map(e => {
+        const overdue = e.due && e.due < today && e.status === "due";
+        const src = e.source === "gmail" ? "✉ from Gmail"
+          : e.source === "manual" ? "added by you" : "you told Aanvi";
+        return `<li class="taskrow"><span class="grow"><b>${esc(e.payee)}</b> · ${esc(payMoney(e))}
+          ${e.due ? `<span class="tag ${overdue ? "bad" : "info"}">${overdue ? "overdue · " : "due "}${esc(e.due)}</span>` : '<span class="tag warn">no date yet</span>'}
+          ${e.reference ? `<span class="muted small">ref ${esc(e.reference)}</span>` : ""}
+          <br><span class="muted small">${esc(src)}${e.source_detail ? " · " + esc(e.source_detail) : ""}${e.iban_last4 ? " · IBAN ends …" + esc(e.iban_last4) : ""}</span></span>
+          ${e.status === "due"
+            ? `<button class="mini primary" data-pay-approve="${e.id}">Approve → bank handoff</button>
+               <button class="mini" data-pay-dismiss="${e.id}">Dismiss</button>`
+            : `<span class="tag ok">handoff ready</span>
+               <button class="mini primary" data-pay-paid="${e.id}">Mark paid</button>
+               <button class="mini" data-pay-approve="${e.id}">Show handoff</button>`}
+          </li>`; }).join("") + "</ul>"
+    : "<p class='muted'>No payments due. Scan Gmail for bills, paste one, or tell Aanvi: “I owe City Power €84.20 due tomorrow”.</p>";
+  el.querySelectorAll("[data-pay-approve]").forEach(b => b.onclick = async () => {
+    try{
+      const r = await api("/api/payments", {action:"approve", id:Number(b.dataset.payApprove)});
+      renderState(r.state);
+      $("#payHandoff").innerHTML =
+        `<div class="card" style="margin:10px 0"><h3>🏦 Bank handoff <span>nothing paid yet</span></h3>
+         <pre style="white-space:pre-wrap">${esc(r.handoff)}</pre>
+         <div class="row"><button id="payCopy">Copy handoff</button>
+         <button class="primary" data-pay-paid="${r.payment.id}">I paid in my bank — mark paid</button></div></div>`;
+      $("#payCopy").onclick = () => navigator.clipboard.writeText(r.handoff);
+      bindPayPaid($("#payHandoff"));
+    }catch(e){ fail($("#payHandoff"), e); }
+  });
+  el.querySelectorAll("[data-pay-dismiss]").forEach(b => b.onclick = async () => {
+    renderState((await api("/api/payments", {action:"dismiss", id:Number(b.dataset.payDismiss)})).state); });
+  bindPayPaid(el);
+}
+function bindPayPaid(root){
+  root.querySelectorAll("[data-pay-paid]").forEach(b => b.onclick = async () => {
+    const r = await api("/api/payments", {action:"mark_paid", id:Number(b.dataset.payPaid)});
+    $("#payHandoff").innerHTML = "<p>✅ Marked paid. You paid in your bank — Aanvi only kept the record.</p>";
+    renderState(r.state);
+  });
+}
+$("#payGmail").onclick = async () => {
+  const btn = $("#payGmail"); btn.disabled = true; btn.textContent = "Scanning Gmail…";
+  try{
+    const r = await api("/api/payments", {action:"gmail_scan"});
+    renderState(r.state);
+    $("#payHandoff").innerHTML = `<p>✉ Scanned ${r.scanned} bill-like email(s): ${r.added.length} new due payment(s) added${r.skipped ? ", " + r.skipped + " already known" : ""}. Check each against its invoice before approving.</p>`;
+  }catch(e){ fail($("#payHandoff"), e); }
+  btn.disabled = false; btn.textContent = "✉ Scan Gmail for bills";
+};
+$("#payPasteToggle").onclick = () => { $("#payPaste").hidden = !$("#payPaste").hidden; };
+$("#payImport").onclick = async () => {
+  try{
+    const r = await api("/api/payments", {action:"import_text", text:$("#payText").value});
+    $("#payText").value = ""; renderState(r.state);
+  }catch(e){ fail($("#payHandoff"), e); }
+};
+$("#payAdd").onclick = async () => {
+  try{
+    const r = await api("/api/payments", {action:"add", payee:$("#payPayee").value,
+      amount:Number($("#payAmount").value), due:$("#payDue").value || undefined,
+      reference:$("#payRef").value});
+    renderState(r.state);
+  }catch(e){ fail($("#payHandoff"), e); }
+};
 let lastBrief = "";
 async function loadBrief(speakIt){
   try{
@@ -612,6 +705,7 @@ async function runSearch(){
     if(r.near.length) parts.push("<b>Shared</b><ul class='clean'>" + r.near.map(i => "<li>" + esc(i.text) + "</li>").join("") + "</ul>");
     if((r.ledger||[]).length) parts.push("<b>Waiting for your OK</b><ul class='clean'>" + r.ledger.map(e => "<li>" + esc(e.action) + " — " + esc(e.status) + "</li>").join("") + "</ul>");
     if(Object.keys(r.glossary||{}).length) parts.push("<b>Your words</b><ul class='clean'>" + Object.entries(r.glossary).map(([k,v]) => "<li>" + esc(k) + " — " + esc(v) + "</li>").join("") + "</ul>");
+    if((r.payments||[]).length) parts.push("<b>Due payments</b><ul class='clean'>" + r.payments.map(e => "<li>" + esc(e.payee) + " · " + esc(payMoney(e)) + " — " + esc(e.status) + "</li>").join("") + "</ul>");
     if((r.checks||[]).length) parts.push("<b>Background checks</b><ul class='clean'>" + r.checks.map(c => "<li>" + esc(c.url) + "</li>").join("") + "</ul>");
     show($("#tSearchOut"), parts.join("") || "Nothing found for that yet.");
   }catch(e){ fail($("#tSearchOut"), e); }
@@ -830,6 +924,7 @@ function renderState(s){
     "<h3 style='margin-top:14px'>Lists</h3>" + li(Object.entries(s.lists), listLi) +
     "<h3 style='margin-top:14px'>Waiting for your OK</h3>" + li(s.ledger, ledgerLi);
   if(s.today) renderToday(s.today);
+  if(s.payments && typeof renderPayments === "function") renderPayments(s.payments);
   if(s.reminders){ renderReminders(s.reminders); checkReminderNudges(s.reminders); }
   if(s.checks && typeof renderChecks === "function") renderChecks(s.checks);
   if((s.proposals || s.skills) && typeof renderGrow === "function" && $("#growProposals"))
