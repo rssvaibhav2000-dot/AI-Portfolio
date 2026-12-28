@@ -225,6 +225,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .module-talk .talk-out:empty{display:none}
 .module-talk .heard{opacity:.75;font-style:italic;margin:0 0 6px}
 .watch-frame{width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:18px;background:#000}
+#wControls[hidden],#wCheckRow[hidden]{display:none}
 .watch-clock{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
 .browser-frame{width:100%;height:62vh;min-height:380px;border:1px solid var(--line);
  border-radius:18px;background:#fff}
@@ -249,30 +250,123 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .cap-card ul{margin:8px 0;padding-left:18px}
 .cap-card li{margin:4px 0}
 .cap-card .limit{color:var(--muted);font-size:12.5px}
-/* first-open onboarding: profile before homepage */
+/* first-open onboarding: profile before homepage.
+   A scene, not a stock login box: Aanvi at the centre, her fourteen
+   ways of helping orbiting her, and your profile form beside her. */
 .onboarding{position:fixed;inset:0;z-index:60;display:grid;place-items:center;
  padding:18px;overflow:auto;
- background:radial-gradient(900px 520px at 85% -10%,rgba(125,180,255,.35),transparent 60%),
- radial-gradient(760px 480px at -10% 110%,rgba(177,140,255,.30),transparent 60%),
- rgba(7,10,18,.94);backdrop-filter:blur(18px)}
+ background:radial-gradient(820px 520px at 88% -12%,rgba(255,180,84,.30),transparent 62%),
+ radial-gradient(720px 520px at -12% 112%,rgba(255,122,147,.24),transparent 62%),
+ radial-gradient(560px 420px at 45% 118%,rgba(87,217,197,.13),transparent 62%),
+ rgba(13,10,18,.96);backdrop-filter:blur(18px)}
 .onboarding[hidden]{display:none}
-.onboard-card{width:min(540px,100%);border-radius:28px;padding:30px 30px 24px;
- background:linear-gradient(165deg,rgba(34,44,74,.96),rgba(16,21,38,.97));
- border:1px solid rgba(140,165,255,.28);
- box-shadow:0 34px 90px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.10)}
-.onboard-head{display:flex;gap:16px;align-items:center}
-.onboard-head .orb{width:72px;height:72px}
-.onboard-card h2{margin:0;font-size:27px;letter-spacing:.3px}
-.onboard-card .lede{color:var(--muted);margin:6px 0 4px}
-.onboard-card .primary{width:100%;padding:14px;font-size:16px;margin-top:16px}
-.onboard-alt{width:100%;margin-top:10px;padding:12px}
+.onboard-card{width:min(940px,100%);border-radius:32px;overflow:hidden;
+ display:grid;grid-template-columns:1fr 1.08fr;
+ background:linear-gradient(165deg,rgba(46,32,52,.97),rgba(20,14,28,.98));
+ border:1px solid rgba(255,205,150,.26);
+ box-shadow:0 40px 110px rgba(0,0,0,.62),inset 0 1px 0 rgba(255,230,200,.14)}
+.onboard-scene{position:relative;min-height:560px;overflow:hidden;
+ display:grid;place-items:center;padding:34px 26px;
+ background:radial-gradient(340px 340px at 50% 46%,rgba(255,180,84,.34),transparent 68%),
+ radial-gradient(460px 300px at 12% 0%,rgba(255,122,147,.22),transparent 65%),
+ radial-gradient(420px 300px at 100% 100%,rgba(87,217,197,.16),transparent 65%),
+ linear-gradient(200deg,#2b1b33,#170f20 70%)}
+.onboard-scene::before{content:"";position:absolute;inset:0;opacity:.55;
+ background-image:radial-gradient(rgba(255,226,180,.20) 1px,transparent 1.6px);
+ background-size:24px 24px}
+.orbit-ring{position:absolute;left:50%;top:46%;border-radius:50%;
+ border:1.5px dashed rgba(255,205,150,.34);transform:translate(-50%,-50%)}
+.orbit-ring.r1{width:252px;height:252px}
+.orbit-ring.r2{width:372px;height:372px;border-color:rgba(255,160,175,.22)}
+.onboard-scene .orb{width:128px;height:128px;position:relative;z-index:2;
+ background:radial-gradient(circle at 32% 26%,#fff8ec 0,#ffe3b3 14%,#ffb454 42%,#ff7a93 76%,#8c3a5b 100%);
+ box-shadow:0 24px 64px rgba(255,150,90,.45),inset 0 -16px 34px rgba(90,20,40,.40),inset 0 12px 28px rgba(255,255,255,.55)}
+.onboard-scene .orb::after{border-color:rgba(255,205,150,.45)}
+.orbit-chip{position:absolute;z-index:2;display:flex;align-items:center;gap:7px;
+ padding:7px 13px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:1.1px;
+ color:#ffe9cf;background:rgba(24,15,32,.66);border:1px solid rgba(255,205,150,.34);
+ backdrop-filter:blur(8px);animation:orbitFloat 5.5s ease-in-out infinite}
+.orbit-chip i{width:7px;height:7px;border-radius:50%;background:var(--chip,#ffb454);flex:none}
+@keyframes orbitFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+.oc-today{left:9%;top:15%;--chip:#ffd98a}
+.oc-glance{right:8%;top:13%;--chip:#57d9c5;animation-delay:.7s}
+.oc-near{left:5%;top:44%;--chip:#ff7a93;animation-delay:1.3s}
+.oc-fintrace{right:5%;top:42%;--chip:#ffb454;animation-delay:.4s}
+.oc-study{left:12%;bottom:21%;--chip:#c9a7ff;animation-delay:1.8s}
+.oc-learn{right:11%;bottom:23%;--chip:#8ad6ff;animation-delay:1s}
+.oc-buywise{left:34%;top:6%;--chip:#ffd98a;animation-delay:2.2s}
+.oc-browser{right:30%;bottom:12%;--chip:#57d9c5;animation-delay:1.6s}
+.scene-line{position:absolute;left:26px;right:26px;bottom:24px;z-index:2;margin:0;
+ text-align:center;color:#f3ddc4;font-size:15px;line-height:1.5}
+.scene-line b{color:#fff3df}
+.onboard-form{padding:32px 34px 26px}
+.onboard-card h2{margin:0;font-size:34px;line-height:1.12;
+ font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+ font-weight:600;letter-spacing:.2px;color:#fff6e8}
+.onboard-card .lede{color:var(--muted);margin:10px 0 6px;font-size:15.5px}
+.onboard-promises{list-style:none;margin:16px 0 4px;padding:0;display:grid;gap:8px}
+.onboard-promises li{display:flex;gap:10px;align-items:baseline;color:#e8d9e6;font-size:14px}
+.onboard-promises li::before{content:"✦";color:#ffb454;font-size:12px}
+.onboard-card .primary{width:100%;padding:15px;font-size:16.5px;margin-top:18px;border-radius:999px}
+.onboard-alt{width:100%;margin-top:10px;padding:12px;border-radius:999px}
 .onboard-guest{width:100%;margin-top:8px;background:transparent;border-color:transparent;color:var(--muted)}
 .onboard-guest:hover{color:var(--text)}
 .onboard-note{color:var(--muted);font-size:12.5px;margin:12px 0 0;text-align:center}
 .onboard-out{margin-top:12px}
 .onboard-out:empty{display:none}
-@media(max-width:560px){.onboard-card{padding:24px 20px 18px}.onboard-head .orb{width:56px;height:56px}
- .onboard-card h2{font-size:23px}}
+@media(max-width:780px){.onboarding{place-items:start center}
+ .onboard-card{grid-template-columns:1fr}
+ .onboard-scene{min-height:238px;padding:20px}
+ .onboard-scene .orb{width:84px;height:84px;margin-bottom:34px}
+ .orbit-ring.r1{width:176px;height:176px}.orbit-ring.r2{width:262px;height:262px}
+ .orbit-chip{font-size:10.5px;padding:5px 10px}
+ .oc-buywise,.oc-browser{display:none}
+ .scene-line{bottom:14px;font-size:13.5px}
+ .onboard-form{padding:24px 22px 20px}
+ .onboard-card h2{font-size:27px}}
+
+/* ---------- Aanvi signature layer: dawn, not stock ----------
+   Warm marigold and rose on plum ink, serif display type, a whisper
+   of grain. High-contrast mode keeps its own palette untouched. */
+:root{--bg:#0d0a12;--panel:rgba(38,26,46,.72);--panel2:rgba(52,36,62,.85);
+ --line:rgba(255,205,150,.17);--text:#fdf4e7;--muted:#c4aec2;
+ --accent:#ffb454;--accent2:#ff7a93;--gold:#ffd98a;--ok:#57d9c5}
+body:not(.high-contrast){background:
+ radial-gradient(900px 540px at 88% -8%,rgba(255,180,84,.24),transparent 60%),
+ radial-gradient(760px 500px at -12% 24%,rgba(255,122,147,.17),transparent 60%),
+ radial-gradient(680px 440px at 55% 118%,rgba(87,217,197,.10),transparent 60%),
+ var(--bg);background-attachment:fixed}
+body:not(.high-contrast)::before{content:"";position:fixed;inset:0;z-index:0;
+ pointer-events:none;opacity:.5;
+ background-image:radial-gradient(rgba(255,226,180,.07) 1px,transparent 1.6px);
+ background-size:24px 24px}
+header,nav,main,footer{position:relative;z-index:1}
+::selection{background:rgba(255,180,84,.45)}
+.logo{background:linear-gradient(140deg,#ffd98a,#ffb454 45%,#ff7a93);
+ color:#38160c;font-family:"Iowan Old Style",Palatino,Georgia,serif;
+ box-shadow:0 12px 36px rgba(255,150,90,.42),inset 0 1px 0 rgba(255,255,255,.65)}
+header h1{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+ font-weight:600;font-size:27px;letter-spacing:.2px;
+ background:linear-gradient(90deg,#fff6e8,#ffd98a 58%,#ffb3c2);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.hero{background:linear-gradient(135deg,rgba(255,180,84,.20),rgba(255,122,147,.13) 55%,rgba(87,217,197,.08))}
+.hero h2,.card h3{font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-weight:600}
+.hero h2{font-size:33px;letter-spacing:.2px}
+.card{background:linear-gradient(165deg,rgba(52,36,62,.82),rgba(26,17,36,.80));
+ box-shadow:0 20px 50px rgba(0,0,0,.34),inset 0 1px 0 rgba(255,226,180,.12)}
+.cap-card{background:linear-gradient(165deg,rgba(52,36,62,.82),rgba(26,17,36,.80))}
+button.primary,nav button.active{
+ background:linear-gradient(135deg,#ffd98a,#ffb454 48%,#ff7a93);color:#38160c;
+ box-shadow:0 12px 30px rgba(255,150,90,.36),inset 0 1px 0 rgba(255,255,255,.55)}
+nav button.active .dot{background:#38160c}
+.bubble.you{background:linear-gradient(135deg,#ffd98a,#ffb454 48%,#ff7a93);color:#38160c}
+.bubble.aanvi{background:rgba(52,36,62,.92)}
+.orb{background:radial-gradient(circle at 32% 26%,#fff8ec 0,#ffe3b3 14%,#ffb454 42%,#ff7a93 76%,#8c3a5b 100%);
+ box-shadow:0 18px 52px rgba(255,150,90,.42),inset 0 -14px 30px rgba(90,20,40,.38),inset 0 10px 24px rgba(255,255,255,.5)}
+.orb::after{border-color:rgba(255,205,150,.4)}
+input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px rgba(255,180,84,.20)}
+.tag.info{background:rgba(255,180,84,.16);color:var(--accent)}
+.via.aanvi{color:var(--accent);border-color:var(--accent)}
 
 </style>
 </head>
@@ -283,11 +377,30 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 <section class="onboarding" id="onboarding" role="dialog" aria-modal="true"
  aria-labelledby="onboardTitle">
  <div class="onboard-card">
-  <div class="onboard-head"><div class="orb" aria-hidden="true"></div>
-   <div><h2 id="onboardTitle">Hi, I'm Aanvi.</h2>
+  <div class="onboard-scene" aria-hidden="true">
+   <div class="orbit-ring r2"></div><div class="orbit-ring r1"></div>
+   <div class="orb"></div>
+   <span class="orbit-chip oc-today"><i></i>TODAY</span>
+   <span class="orbit-chip oc-glance"><i></i>GLANCE</span>
+   <span class="orbit-chip oc-near"><i></i>NEAR</span>
+   <span class="orbit-chip oc-fintrace"><i></i>FINTRACE</span>
+   <span class="orbit-chip oc-study"><i></i>STUDY</span>
+   <span class="orbit-chip oc-learn"><i></i>LEARN</span>
+   <span class="orbit-chip oc-buywise"><i></i>BUYWISE</span>
+   <span class="orbit-chip oc-browser"><i></i>BROWSER</span>
+   <p class="scene-line">Fourteen ways she helps, orbiting one person.
+   <b>That person is about to be you.</b></p>
+  </div>
+  <div class="onboard-form">
+   <h2 id="onboardTitle">Hi, I'm Aanvi.</h2>
    <p class="lede" id="onboardLede">Before we start, make this space yours —
    your own memory, tasks and day, kept separate from everyone else's.
-   It takes under a minute, and it stays private.</p></div></div>
+   It takes under a minute, and it stays private.</p>
+   <ul class="onboard-promises">
+    <li>Everything you do here stays on your profile</li>
+    <li>She learns your name, tone and language from day one</li>
+    <li>Talk to her, or type — in every corner of the app</li>
+   </ul>
   <div id="onboardCreateFields">
    <label for="oName">What should Aanvi call you?</label>
    <input id="oName" autocomplete="name" placeholder="Your name">
@@ -311,6 +424,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
   this address can see it. A profile keeps yours separate, and she learns
   how <i>you</i> like things from day one.</p>
   <div class="out onboard-out" id="oOut" role="status" aria-live="polite"></div>
+  </div>
  </div>
 </section>
 <script>
@@ -1711,13 +1825,17 @@ function renderWatch(room, force){
     loadYouTubeApi();
     if(ytVideoId !== room.video_id){
       ytVideoId = room.video_id; ytPlayer = null;
-      wrap.innerHTML = `<div id="ytPlayer" class="watch-frame"></div>`;
+      /* Plain embed first (plays even if the API script is blocked);
+         the IFrame API then attaches to this same iframe for sync. */
+      wrap.innerHTML = `<iframe id="ytPlayer" class="watch-frame" ` +
+        `src="${esc(room.embed_url)}&start=` +
+        `${Math.floor(room.start_seconds || 0)}" ` +
+        `title="YouTube player" allowfullscreen ` +
+        `allow="accelerometer; autoplay; encrypted-media; ` +
+        `picture-in-picture"></iframe>`;
       const make = () => { if(!(window.YT && window.YT.Player))
           return setTimeout(make, 300);
-        ytPlayer = new YT.Player("ytPlayer", {videoId: room.video_id,
-          host: "https://www.youtube-nocookie.com",
-          playerVars: {rel: 0, playsinline: 1,
-                       start: Math.floor(room.start_seconds || 0)},
+        ytPlayer = new YT.Player("ytPlayer", {
           events: {onReady: () => ytSeekPlay(watchRoom),
             onStateChange: e => { if(watchApplying || !watchRoom) return;
               if(e.data === YT.PlayerState.PLAYING &&
@@ -3155,7 +3273,9 @@ function showOnboarding(){
   const el = $("#onboarding"); if(!el) return;
   el.hidden = false;
   const first = onboardMode === "register" ? $("#oName") : $("#oUser");
-  if(first) setTimeout(() => first.focus(), 60);
+  /* preventScroll: on a phone the scene + title are the first thing
+     seen, not a form the page jumped down to. */
+  if(first) setTimeout(() => first.focus({preventScroll:true}), 60);
 }
 function hideOnboarding(){ const el = $("#onboarding"); if(el) el.hidden = true; }
 function onboardGate(profile){

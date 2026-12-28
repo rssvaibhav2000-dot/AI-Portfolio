@@ -40,6 +40,23 @@ class OnboardingTests(unittest.TestCase):
                 "{3,32}", "password.length < 8"):
             self.assertIn(marker, INDEX_HTML, marker)
 
+    def test_scene_not_stock_login(self):
+        # The first screen is a scene: Aanvi with her modules orbiting,
+        # the profile form beside her, promises in plain words.
+        for marker in (
+                'class="onboard-scene"', 'class="orbit-ring r1"',
+                'class="orbit-chip oc-today"', 'class="orbit-chip oc-near"',
+                'class="orbit-chip oc-fintrace"',
+                "Fourteen ways she helps, orbiting one person.",
+                "Everything you do here stays on your profile",
+                "Talk to her, or type",
+                # dawn signature, not the stock blue/purple gradient
+                "--accent:#ffb454", "--accent2:#ff7a93",
+                "Palatino,Georgia,serif"):
+            self.assertIn(marker, INDEX_HTML, marker)
+        # high-contrast mode keeps its own palette
+        self.assertIn("body:not(.high-contrast)", INDEX_HTML)
+
     def test_no_personal_placeholders(self):
         self.assertNotIn('placeholder="vaibhav"', INDEX_HTML)
         self.assertNotIn('placeholder="Vaibhav"', INDEX_HTML)

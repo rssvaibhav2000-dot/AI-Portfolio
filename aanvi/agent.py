@@ -23,10 +23,12 @@ import re
 from glance.store import MemoryStore
 
 from .features import Near, worldlens
+from .watch import WatchRoom
 from . import browser_checks
 from . import persona as persona_mod
 from . import capabilities as capabilities_mod
 from . import payments as payments_mod
+from . import buywise_search as buywise_search_mod
 
 LANG = {
     "telugu": ["meeru", "ela", "unnaru", "dhanyavadalu"],
@@ -178,6 +180,7 @@ class Aanvi:
         self.study = {"mode": "student", "assignments": [],
                       "flashcards": [], "sources": [],
                       "citations": [], "jobs": [], "sessions": [],
+                      "materials": [], "papers": [], "attempts": [],
                       "meet_link": ""}
         self.learn = {"language": "es", "level": "basic",
                       "goal": "travel", "xp": 0, "lessons_done": 0,
@@ -229,6 +232,8 @@ class Aanvi:
             setattr(self.near, attr,
                     [i for i in near.get(attr, [])
                      if isinstance(i, dict)])
+        if isinstance(near.get("watch"), dict):
+            self.near.watch = WatchRoom(near["watch"])
         near_ids = [i.get("id", 0) for coll in
                     (self.near.items, self.near.dates,
                      self.near.movies, self.near.games,
@@ -280,7 +285,8 @@ class Aanvi:
                      "dates": self.near.dates,
                      "movies": self.near.movies,
                      "games": self.near.games,
-                     "prompt_answers": self.near.prompt_answers},
+                     "prompt_answers": self.near.prompt_answers,
+                     "watch": self.near.watch.state},
             "persona": self.persona, "checks": self.checks,
             "proposals": self.proposals, "skills": self.skills,
             "study": self.study, "learn": self.learn,
@@ -1310,6 +1316,56 @@ class Aanvi:
         money = self._money_route(stripped, low)
         if money is not None:
             return money
+        # -- BUYWISE live search: text a product, get shop offers ----
+        shop = re.match(
+            r"(?:find (?:me )?(?:the )?(?:best )?(?:price|prices|deal|deals)"
+            r"(?: for)?|search prices? for|shop for|buywise search(?: for)?|"
+            r"i want to buy|i wanna buy|looking to buy|"
+            r"where (?:can i|to) buy)[: ]+(.+)$",
+            stripped, re.I)
+        if shop and not re.search(r"\d\s*\+", shop[1]):
+            product = shop[1].strip(" .?!")
+            try:
+                found = buywise_search_mod.search_product(product)
+            except ValueError as exc:
+                return {"module": "buywise", "error": str(exc),
+                        "reply": f"I could not search for {product} "
+                                 f"just now: {exc}"}
+            offers = found["offers"]
+            if not offers:
+                links = "; ".join(o["url"]
+                                   for o in found["unpriced"][:3])
+                return {"module": "buywise", "ranked": [],
+                        "unpriced": found["unpriced"],
+                        "history_action": "search",
+                        "history_summary":
+                            f"Searched {product}: no priced offers",
+                        "reply": f"No priced offers found for "
+                                 f"{product} yet."
+                                 + (f" Shops to check: {links}"
+                                    if links else "")
+                                 + " BUYWISE has the details."}
+            best = offers[0]
+            money = lambda o: (f"{o['currency']} {o['total']:.2f}"
+                               + ("" if o["shipping_known"]
+                                  else " + delivery"))
+            return {"module": "buywise", "ranked": offers,
+                    "unpriced": found["unpriced"],
+                    "history_action": "search",
+                    "history_summary":
+                        f"Searched {product}: {len(offers)} offers, "
+                        f"best {best['name']} {money(best)}",
+                    "reply": f"Best delivered for {product}: "
+                             + "; ".join(
+                                 f"{o['name']} {money(o)} ({o['url']})"
+                                 for o in offers[:3])
+                             + f". {best['name']} wins"
+                             + (f", saving {best['currency']} "
+                                f"{best['saves_vs_worst']:.2f}"
+                                if best.get("saves_vs_worst") else "")
+                             + ". Check the price on the shop page "
+                               "before paying — BUYWISE has the "
+                               "full table."}
         # -- BUYWISE --------------------------------------------------------
         buy = re.match(
             r"(?:compare prices?|buywise|which is cheaper)[: ]+(.+)$",
@@ -1423,6 +1479,59 @@ class Aanvi:
                         "reply": f"Rejected: {proposal['title']}."}
             except ValueError as exc:
                 return {"module": "grow", "error": str(exc)}
+        # -- STUDY materials / language progress ----------------------------
+        if low in ("how am i learning", "how is my language learning",
+                   "language learning progress", "study language progress"):
+            import study_materials
+            progress = study_materials.language_progress(
+                self.learn, self.study.get("flashcards", []),
+                self.study.get("attempts", []))
+            return {"module": "study", "language_progress": progress,
+                    "history_action": "language_progress",
+                    "reply": (f"{progress['language']} {progress['cefr']}: "
+                              f"{progress['verdict']} Next: "
+                              f"{progress['next_step']}")}
+        if low in ("question paper", "practice paper",
+                   "make a question paper", "quiz me on my material",
+                   "material quiz", "finish my material early",
+                   "material plan", "plan my material"):
+            import study_materials
+            materials = self.study.get("materials") or []
+            if not materials:
+                return {"module": "study", "history_action": "material",
+                        "reply": "Upload your notes in STUDY first — PDF, "
+                                 "DOCX, PPTX, TXT or Markdown — then I can "
+                                 "plan it, quiz you and make a paper."}
+            material = materials[-1]
+            if "paper" in low:
+                paper = study_materials.question_paper(material, 60)
+                paper["id"] = self._id()
+                self.study.setdefault("papers", []).append(paper)
+                self.save()
+                return {"module": "study", "paper": paper,
+                        "history_action": "question_paper",
+                        "reply": (f"Practice paper ready in STUDY: "
+                                  f"{paper['total_marks']} marks, "
+                                  f"{paper['minutes']} minutes, from "
+                                  f"{material['title']}.")}
+            if "quiz" in low:
+                quiz = study_materials.material_quiz(
+                    material, 8, seed=_today().toordinal())
+                return {"module": "study", "quiz": quiz,
+                        "material_id": material.get("id"),
+                        "history_action": "material_quiz",
+                        "reply": ("Quiz from your material. First: "
+                                  + quiz[0]["front"]
+                                  + " STUDY keeps score.")}
+            plan = study_materials.finish_plan(material, 7, 50)
+            material["plan"] = plan
+            self.save()
+            return {"module": "study", "material_plan": plan,
+                    "history_action": "material_plan",
+                    "reply": (f"Plan ready: finish learning "
+                              f"{material['title']} by "
+                              f"{plan['finish_learning_by']}, then "
+                              "practice and repair. STUDY shows each day.")}
         # -- LEARN progress / STUDY quiz & citations -------------------------
         if low in ("learn progress", "my streak", "language progress"):
             state = self.learn
@@ -1548,6 +1657,41 @@ class Aanvi:
                     "reply": f"Date planned with {who}: {title}, "
                              f"{when.replace('T', ' ')}. NEAR shows "
                              "both cities and counts down."}
+        watch_link = re.search(r"https?://\S+", stripped)
+        if watch_link and re.match(
+                r"(?:watch together|watch this|play this)\b", low):
+            result = self.near.start_watch(
+                person, "", watch_link[0].rstrip(".,)"))
+            self.save()
+            if result.get("shared") is False:
+                return {"module": "near", "near": self.near.state(),
+                        "history_action": "watch_blocked",
+                        "reply": "Sharing is not on yet, so I did "
+                                 "not start the watch room. Say: "
+                                 "allow sharing with Partner — only "
+                                 "with their real OK."}
+            room = result["watch"]
+            return {"module": "near", "near": self.near.state(),
+                    "history_action": "watch_start",
+                    "history_summary": "Watch together: "
+                                       + room["provider"],
+                    "reply": (room["provider"] + " is in your NEAR "
+                              "watch room. " + room["note"])}
+        if low in ("pause the film", "pause film", "pause watch",
+                   "play the film", "resume the film",
+                   "end watch", "stop watching together"):
+            action = ("pause" if low.startswith("pause") else
+                      "end" if low.startswith(("end", "stop"))
+                      else "play")
+            try:
+                result = self.near.control_watch(person, action)
+            except ValueError as exc:
+                return {"module": "near", "error": str(exc)}
+            self.save()
+            return {"module": "near", "near": self.near.state(),
+                    "history_action": "watch_" + action,
+                    "reply": "Watch room: " + action + " — both "
+                             "sides follow the same clock."}
         movie = re.match(r"add movie (.+)$", stripped, re.I)
         if movie:
             result = self.near.add_movie(person, movie[1].strip())

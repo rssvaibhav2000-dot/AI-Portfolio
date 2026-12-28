@@ -7,6 +7,8 @@ or records anything; NEAR sharing is consent-gated by design.
 import math
 import re
 
+from .watch import WatchRoom, parse_watch_link
+
 
 class Near:
     """Shared-life space for two people: consent-gated, no surveillance."""
@@ -18,6 +20,7 @@ class Near:
         self.movies = []         # watch-together queue with votes
         self.games = []          # games they created themselves
         self.prompt_answers = [] # daily prompt answers
+        self.watch = WatchRoom() # shared watch-together room
         self._next_id = 1
 
     def set_consent(self, person, ok):
@@ -163,8 +166,27 @@ class Near:
                 return dict(entry)
         raise ValueError(f"no game with id {game_id}")
 
+    # -- watch together: YouTube inside, OTT by room clock --------
+    def start_watch(self, person, title, link):
+        refused = self._require_consent(person)
+        if refused:
+            return refused
+        room = self.watch.start(person, title, link)
+        return {"shared": True, "watch": room}
+
+    def control_watch(self, person, action, position=None):
+        refused = self._require_consent(person)
+        if refused:
+            return refused
+        return {"shared": True,
+                "watch": self.watch.control(person, action, position)}
+
+    def watch_state(self):
+        return self.watch.public()
+
     def state(self):
         return {"consent": dict(self.consent),
+                "watch": self.watch.public(),
                 "items": self.timeline(),
                 "dates": self.upcoming_dates(),
                 "movies": [dict(m) for m in self.movies],
