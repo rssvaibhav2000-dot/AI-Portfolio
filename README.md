@@ -176,7 +176,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 285 tests
+python3 -m unittest discover -s tests -v   # 286 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`

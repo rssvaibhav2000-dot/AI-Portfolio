@@ -1,16 +1,28 @@
-# Sai Sri Vaibhav — CV template (portfolio edition)
-Berlin · rssvaibhav2000@gmail.com · linkedin.com/in/rssvaibhav · github.com/rssvaibhav2000-dot/AI-Portfolio
+# Sai Sri Vaibhav
+Berlin · rssvaibhav2000@gmail.com · +49 1521 6085489
+linkedin.com/in/rssvaibhav · github.com/rssvaibhav2000-dot/AI-Portfolio
 
-## AI products (built, tested, free local route)
-- AANVI personal agent + GLANCE memory layer (SQLite, TF-IDF recall with provenance, permissions, dedupe, contradiction flags)
-- FINTRACE forensic-accounting checks (anomalies, duplicates, Benford, reconciliation, line-cited evidence reports)
-- NEAR consent-gated sharing, WORLDLENS / BUYWISE / OVERLAY as features inside AANVI; approval ledger records consequential actions instead of executing them
-- Python standard library only, 67 unittest tests, honest real/demo/mock README
+## AI portfolio
+Aanvi Master. 14 working modules. Talk or type in every module.
+TODAY, AANVI, BROWSER, GLANCE, NEAR, FINTRACE, WORLDLENS, BUYWISE,
+OVERLAY, APPS, LEARN, STUDY, GROW, PROFILE.
+
+Built AANVI, GLANCE, NEAR, FINTRACE, WORLDLENS, BUYWISE and OVERLAY
+inside one personal agent. Profile first login. Personal memory.
+Study material upload with quiz, weak topic restudy and latest dated
+web sources. NEAR partner invite and watch together. BUYWISE shop
+search with delivered totals. FINTRACE statement checks.
+Python standard library. 286 tests. Honest limits in the README.
+No claimed users. No claimed revenue.
 
 ## Experience
-Business Operations Manager, EIIET Berlin — 0 to 600 students, four branches, team of 60, partners in 30+ countries; finance, budgeting, operations, strategy, teaching.
-Operations Lead, Workmentality (fintech), Frankfurt.
+Business Operations Manager, EIIET Berlin. Built from 0 to 600 students,
+4 branches, team of 60, partners in 30+ countries. Finance, budgeting,
+operations, strategy, marketing and teaching.
+Operations Lead, Workmentality, Frankfurt. Fintech operations.
 
 ## Education
-Master's in International Management, Berlin. Semi-Qualified Cost Management. BCom.
-Languages: English, Telugu, Hindi fluent; German A2. Work authorisation Germany to May 2029.
+Master's in International Management, Berlin.
+Semi Qualified Cost Management. BCom.
+English, Telugu and Hindi fluent. German A2.
+Work authorisation in Germany to May 2029. Available now.
