@@ -1491,6 +1491,118 @@ class Aanvi:
                     "reply": (f"{progress['language']} {progress['cefr']}: "
                               f"{progress['verdict']} Next: "
                               f"{progress['next_step']}")}
+        import study_latest as _study_latest
+        _latest_topic = _study_latest.latest_request(stripped)
+        if _latest_topic is not None and not re.search(
+                r"\b(write|do) (my |the )?(essay|assignment|homework)\b",
+                low):
+            materials = self.study.get("materials") or []
+            material = materials[-1] if materials else None
+            assignments = self.study.get("assignments") or []
+            assignment = None
+            if "assignment" in low:
+                assignment = assignments[-1] if assignments else {
+                    "title": _latest_topic or "Assignment",
+                    "subject": "", "kind": "project",
+                    "steps": [], "done_steps": []}
+            try:
+                latest = _study_latest.bring_up_to_date(
+                    _latest_topic, material=material,
+                    assignment=assignment)
+            except ValueError as exc:
+                return {"module": "study",
+                        "history_action": "material_latest",
+                        "reply": str(exc)}
+            if material:
+                material["latest_web"] = latest
+            if assignment and assignment.get("id"):
+                assignment["latest_web"] = latest
+            _study_latest.record_sources(self.study, latest, self._id)
+            self.save()
+            sources = latest.get("latest_web") or []
+            if sources:
+                first = sources[0]
+                reply = (
+                    f"Latest on {latest['topic']}: {len(sources)} "
+                    f"source(s) checked {latest['checked_label']}. "
+                    f"Newest shown: {first['title']} "
+                    f"({first['date_label']}). STUDY keeps your "
+                    "material and web sources apart, with links, "
+                    "changes to check and focus points.")
+            else:
+                reply = latest["message"] + " STUDY shows the result."
+            return {"module": "study", "latest": latest,
+                    "assignment": assignment,
+                    "material_id": material.get("id") if material else None,
+                    "history_action": ("assignment_latest" if assignment
+                                       else "material_latest"),
+                    "reply": reply}
+        import study_materials as _study_materials
+        if (_study_materials.is_done_studying(stripped)
+                or _study_materials.is_retest_request(stripped)
+                or low in ("what should i study again",
+                           "what do i need to study again",
+                           "my weak parts", "weak parts")):
+            materials = self.study.get("materials") or []
+            if not materials:
+                return {"module": "study",
+                        "history_action": "done_studying",
+                        "reply": "Upload your material in STUDY first. "
+                                 "Then say I am done studying."}
+            material = materials[-1]
+            loop = material.setdefault("study_loop", {})
+            if low in ("what should i study again",
+                       "what do i need to study again",
+                       "my weak parts", "weak parts"):
+                plan = loop.get("restudy_plan") or []
+                if not plan:
+                    return {"module": "study",
+                            "history_action": "restudy_plan",
+                            "study_loop": dict(loop),
+                            "reply": "No weak parts saved yet. "
+                                     "Say I am done studying for a test."}
+                names = ", ".join(item["section"] for item in plan)
+                return {"module": "study",
+                        "history_action": "restudy_plan",
+                        "restudy_plan": plan,
+                        "study_loop": dict(loop),
+                        "reply": f"Study these again: {names}. "
+                                 "Then say retest me."}
+            if _study_materials.is_retest_request(stripped):
+                weak_ids = loop.get("weak_section_ids") or []
+                weak = loop.get("weak_sections") or []
+                if not weak_ids and not weak:
+                    return {"module": "study",
+                            "history_action": "material_retest",
+                            "study_loop": dict(loop),
+                            "reply": "No weak parts saved yet. "
+                                     "Say I am done studying first."}
+                quiz = _study_materials.retest_quiz(
+                    material, weak_section_ids=weak_ids,
+                    weak_sections=weak,
+                    seed=_today().toordinal() + int(loop.get("round") or 0))
+                mode = "retest"
+                loop.update({"status": "retesting", "mode": mode,
+                             "round": int(loop.get("round") or 0) + 1})
+                reply = ("Retest on weak parts only. First: "
+                         + quiz[0]["front"] + " Answer in STUDY.")
+            else:
+                quiz = _study_materials.done_studying_quiz(
+                    material, seed=_today().toordinal())
+                mode = "done"
+                loop.update({"status": "testing", "mode": mode,
+                             "round": int(loop.get("round") or 0) + 1})
+                reply = ("Test from your material only. First: "
+                         + quiz[0]["front"] + " Answer in STUDY.")
+            material["last_quiz"] = quiz
+            material["last_quiz_mode"] = mode
+            self.save()
+            return {"module": "study", "quiz": quiz, "mode": mode,
+                    "material_id": material.get("id"),
+                    "study_loop": dict(loop),
+                    "history_action": "done_studying"
+                    if mode == "done" else "material_retest",
+                    "reply": reply}
         if low in ("question paper", "practice paper",
                    "make a question paper", "quiz me on my material",
                    "material quiz", "finish my material early",
@@ -1517,6 +1629,9 @@ class Aanvi:
             if "quiz" in low:
                 quiz = study_materials.material_quiz(
                     material, 8, seed=_today().toordinal())
+                material["last_quiz"] = quiz
+                material["last_quiz_mode"] = "quiz"
+                self.save()
                 return {"module": "study", "quiz": quiz,
                         "material_id": material.get("id"),
                         "history_action": "material_quiz",

@@ -139,7 +139,7 @@ class NearWatchTests(unittest.TestCase):
         html = ui.INDEX_HTML
         for marker in ("Watch together now", "wCountdown", "wCheck",
                        "youtube.com/iframe_api", "room.embed_url",
-                       "block playing inside other apps",
+                       "Other apps sync by countdown",
                        "watch_state", "room clock"):
             self.assertIn(marker, html)
 

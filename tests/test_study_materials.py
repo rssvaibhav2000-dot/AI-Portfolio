@@ -1,4 +1,4 @@
-"""STUDY material upload, finish-early plan, papers, quizzes, language."""
+"""STUDY material upload, finish early plan, papers, quizzes, language."""
 
 import io
 import unittest
@@ -69,6 +69,46 @@ class MaterialEngineTest(unittest.TestCase):
         self.assertIn("Answer key", materials.paper_markdown(
             paper, include_answers=True))
 
+    def test_done_studying_phrases_and_retest_phrases(self):
+        for phrase in ("I'm done studying", "I am done studying",
+                       "done studying", "I finished studying",
+                       "test me on my material"):
+            self.assertTrue(materials.is_done_studying(phrase), phrase)
+        self.assertFalse(materials.is_done_studying("I am done"))
+        for phrase in ("retest me", "test my weak parts",
+                       "I am done restudying"):
+            self.assertTrue(materials.is_retest_request(phrase), phrase)
+
+    def test_weak_topics_get_only_focused_restudy_and_retest(self):
+        material = materials.analyse_material("biology.txt", TEXT)
+        quiz = materials.done_studying_quiz(material, seed=4)
+        self.assertGreaterEqual(len(quiz), 6)
+        answers = {}
+        weak_title = quiz[0]["section"]
+        for question in quiz:
+            answers[str(question["id"])] = (
+                "wrong" if question["section"] == weak_title
+                else question["answer"])
+        result = materials.score_attempt(quiz, answers, material=material)
+        self.assertFalse(result["strong"])
+        self.assertEqual(result["weak_sections"], [weak_title])
+        self.assertEqual(
+            [item["section"] for item in result["restudy_plan"]],
+            [weak_title])
+        self.assertTrue(result["restudy_plan"][0]["missed_terms"])
+        self.assertIn("Learn these words",
+                      result["restudy_plan"][0]["steps"][-1])
+        retest = materials.retest_quiz(
+            material, weak_section_ids=result["weak_section_ids"],
+            seed=9)
+        self.assertTrue(retest)
+        self.assertEqual({q["section"] for q in retest}, {weak_title})
+        perfect = materials.score_attempt(
+            retest, {str(q["id"]): q["answer"] for q in retest},
+            material=material)
+        self.assertTrue(perfect["strong"])
+        self.assertEqual(perfect["restudy_plan"], [])
+
     def test_language_progress_is_honest_and_actionable(self):
         progress = materials.language_progress(
             {"language": "de", "level": "basic", "goal": "travel",
@@ -131,10 +171,50 @@ class MaterialApiTest(unittest.TestCase):
             self.assertEqual(result["module"], "study", text)
             self.assertIn(key, result, text)
 
+    def test_done_studying_api_voice_and_retest_loop(self):
+        made = server.handle_api(self.agent, "/api/study", {
+            "action": "material_text", "filename": "biology.txt",
+            "text": TEXT, "days": 5, "minutes": 30})
+        material_id = made["material"]["id"]
+
+        spoken = self.agent.command("I'm done studying")
+        self.assertEqual(spoken["module"], "study")
+        self.assertEqual(spoken["mode"], "done")
+        self.assertTrue(spoken["quiz"])
+        weak_title = spoken["quiz"][0]["section"]
+        answers = {
+            str(q["id"]): ("wrong" if q["section"] == weak_title
+                           else q["answer"])
+            for q in spoken["quiz"]}
+        scored = server.handle_api(self.agent, "/api/study", {
+            "action": "material_quiz_score", "id": material_id,
+            "answers": answers})
+        self.assertEqual(scored["result"]["weak_sections"], [weak_title])
+        self.assertEqual(scored["study_loop"]["status"], "restudy")
+        self.assertEqual(
+            [item["section"] for item in scored["result"]["restudy_plan"]],
+            [weak_title])
+
+        asked = self.agent.command("what should I study again")
+        self.assertIn(weak_title, asked["reply"])
+        retest = self.agent.command("retest me")
+        self.assertEqual(retest["mode"], "retest")
+        self.assertEqual({q["section"] for q in retest["quiz"]},
+                         {weak_title})
+        perfect = server.handle_api(self.agent, "/api/study", {
+            "action": "material_quiz_score", "id": material_id,
+            "answers": {str(q["id"]): q["answer"]
+                        for q in retest["quiz"]}})
+        self.assertTrue(perfect["result"]["strong"])
+        self.assertEqual(perfect["study_loop"]["status"], "strong")
+        self.assertEqual(perfect["study_loop"]["weak_sections"], [])
+
     def test_ui_markers(self):
         for marker in ("Your study material", "materialDrop",
-                       "Start material quiz", "Make question paper",
-                       "Language progress", "finish-early plan",
+                       "I am done studying", "Retest weak parts",
+                       "Your study again plan", "material_done",
+                       "material_retest", "Start material quiz",
+                       "Make question paper", "Language progress",
                        "/api/study/upload"):
             self.assertIn(marker, INDEX_HTML)
 

@@ -230,6 +230,6 @@ class TestPremiumAndLiveVoice(unittest.TestCase):
         from ui import INDEX_HTML
         for marker in ("premium polish", "Talk with Aanvi",
                        "Start talking", "liveOrb", "transcript",
-                       "she listens, answers, and does it",
+                       "Tap Talk. She helps while you speak.",
                        "startListening", "speakLive", "addBubble"):
             self.assertIn(marker, INDEX_HTML)

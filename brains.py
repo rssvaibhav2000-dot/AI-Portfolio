@@ -2,13 +2,13 @@
 
 Your own API key, stored only on this device (0600 file, never
 shown back, never in code/chat/sync). When you tap **Ask smarter**,
-Aanvi sends your question — plus, if you allow it, her persona and
-the memories that match — to the brain you chose, then answers in
+Aanvi sends your question: plus, if you allow it, her persona and
+the memories that match: to the brain you chose, then answers in
 her own warm voice. Nothing is sent at any other time.
 
 Honest cost (checked Dec 2026, verify on the provider page):
 API billing is separate from ChatGPT Plus / Claude Pro / Gemini
-Advanced subscriptions — those do not include API use. Small
+Advanced subscriptions: those do not include API use. Small
 models are fractions of a cent per ask; a daily cap you control
 stops surprises. Free routes stay: local Ollama/LM Studio, Gemini
 free tier, Groq free tier, OpenRouter free models.
@@ -25,9 +25,7 @@ PROVIDERS = {
         "name": "ChatGPT (OpenAI)", "icon": "🟢",
         "default_model": "gpt-4o-mini",
         "console": "https://platform.openai.com/api-keys",
-        "cost": "gpt-4o-mini ≈ $0.15 in / $0.60 out per 1M tokens "
-                "(Dec 2026) — a typical ask is ~$0.0003. "
-                "ChatGPT Plus does not include API billing.",
+        "cost": "About $0.0003 per ask, checked Dec 2026. Plus does not include API billing.",
         "rate_in": 0.15, "rate_out": 0.60, "kind": "openai",
         "url": "https://api.openai.com/v1/chat/completions",
     },
@@ -35,10 +33,7 @@ PROVIDERS = {
         "name": "Claude (Anthropic)", "icon": "🟠",
         "default_model": "claude-haiku-4-5",
         "console": "https://console.anthropic.com/settings/keys",
-        "cost": "Claude Haiku 4.5 ≈ $1 in / $5 out per 1M tokens "
-                "(Dec 2026) — a typical ask is ~$0.002. "
-                "Claude Pro does not include API billing; "
-                "no free API tier.",
+        "cost": "About $0.002 per ask, checked Dec 2026. Pro does not include API billing.",
         "rate_in": 1.00, "rate_out": 5.00, "kind": "anthropic",
         "url": "https://api.anthropic.com/v1/messages",
     },
@@ -46,29 +41,24 @@ PROVIDERS = {
         "name": "Gemini (Google)", "icon": "🔵",
         "default_model": "gemini-2.5-flash-lite",
         "console": "https://aistudio.google.com/apikey",
-        "cost": "Gemini Flash-Lite has a free tier; paid ≈ $0.10 in "
-                "/ $0.40 out per 1M tokens (Dec 2026). "
-                "Gemini Advanced does not include API billing.",
+        "cost": "Free tier, checked Dec 2026. Advanced does not include API billing.",
         "rate_in": 0.10, "rate_out": 0.40, "kind": "gemini",
         "url": "https://generativelanguage.googleapis.com/v1beta/"
                "models/{model}:generateContent",
     },
     "groq": {
-        "name": "Groq (fast, free tier)", "icon": "⚡",
+        "name": "Groq", "icon": "⚡",
         "default_model": "llama-3.3-70b-versatile",
         "console": "https://console.groq.com/keys",
-        "cost": "Free tier with daily limits; paid use is cheap. "
-                "Great first brain if you want $0.",
+        "cost": "Free tier with daily limits, checked Dec 2026.",
         "rate_in": 0.59, "rate_out": 0.79, "kind": "openai",
         "url": "https://api.groq.com/openai/v1/chat/completions",
     },
     "openrouter": {
-        "name": "OpenRouter (many models, one key)", "icon": "🧭",
+        "name": "OpenRouter", "icon": "🧭",
         "default_model": "openrouter/free",
         "console": "https://openrouter.ai/keys",
-        "cost": "Some models are free (rate-limited); others bill "
-                "per token at the model's price. One key, "
-                "Claude/GPT/Gemini and more behind it.",
+        "cost": "Some models free, checked Dec 2026. Others bill per token.",
         "rate_in": 0.0, "rate_out": 0.0, "kind": "openai",
         "url": "https://openrouter.ai/api/v1/chat/completions",
     },
@@ -173,7 +163,7 @@ class BrainStore:
         usage = self.data.setdefault("usage", {})
         if usage.get(today, 0) >= self.data.get("daily_cap", 100):
             raise ValueError(
-                "daily brain cap reached — raise it in PROFILE "
+                "daily brain cap reached: raise it in PROFILE "
                 "if you meant to spend more")
         usage[today] = usage.get(today, 0) + 1
         self.save()
@@ -256,11 +246,11 @@ def _post_json(url, payload, headers):
         except Exception:
             pass
         if exc.code in (401, 403):
-            raise ValueError("the brain refused that key — "
+            raise ValueError("the brain refused that key: "
                              "check it and try again")
         if exc.code == 429:
             raise ValueError("the brain says rate limit or billing "
-                             "limit — check your provider account")
+                             "limit: check your provider account")
         raise ValueError(f"the brain answered {exc.code}"
                          + (f": {detail}" if detail else ""))
     except (urllib.error.URLError, TimeoutError, OSError) as exc:

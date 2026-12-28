@@ -147,7 +147,7 @@ class ConnectorsTest(unittest.TestCase):
                                              query["state"][0])
         self.assertEqual(result["account"], "me@example.com")
         self.assertEqual(self.manager.try_read("gmail")["lines"],
-                         ["Hello — a@b.c"])
+                         ["Hello: a@b.c"])
         with self.assertRaises(ValueError):  # state is single-use
             self.manager.oauth_callback("code1", query["state"][0])
 

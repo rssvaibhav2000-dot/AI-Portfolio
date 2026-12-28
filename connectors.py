@@ -1,19 +1,19 @@
-"""Connect Aanvi to your other apps — with *your* keys, on *your* device.
+"""Connect Aanvi to your other apps: with *your* keys, on *your* device.
 
 Plain idea: each app below has a Connect button in the APPS tab.
 You sign in with that app (or paste a key the app gives you), and
-Aanvi can then read a little of it for you — recent mail, upcoming
+Aanvi can then read a little of it for you: recent mail, upcoming
 events, your files, your designs. Nothing is sent, posted, paid or
 deleted through a connector; reads only, until you approve more.
 
 Honest shape of this, because self-hosted + free has edges:
 
 - There is no Aanvi cloud and no shared Aanvi app registration, so
-  for sign-in apps (Google, Microsoft, Canva, Zoom, Meta) you create
+  for sign in apps (Google, Microsoft, Canva, Zoom, Meta) you create
   a free "app" once in that service's developer page and paste its
   two codes here. The APPS tab walks you through it in plain words
-  with direct links. After that one-time step, Connect is one tap
-  and a normal sign-in. A hosted product hides this step behind its
+  with direct links. After that one time step, Connect is one tap
+  and a normal sign in. A hosted product hides this step behind its
   own server and secret; a free local app cannot, and pretending
   otherwise would mean shipping someone else's secret in the code.
 - Key apps (GitHub, Notion, DeepL, Gumroad, Tailscale, ChatGPT)
@@ -45,7 +45,7 @@ import urllib.parse
 import urllib.request
 
 # ---------------------------------------------------------------- catalog
-# kind: "oauth" (sign-in button after one-time app codes),
+# kind: "oauth" (sign in button after one time app codes),
 #       "key"   (paste one key), "oauth_or_key" (either route).
 # fields: what the connect form asks for, in plain words.
 # try_label / needs_text: the one safe read the APPS tab can run.
@@ -57,21 +57,21 @@ def _f(name, label, secret=True, placeholder=""):
 
 CATALOG = [
     {"id": "gmail", "name": "Gmail", "icon": "✉️", "group": "Google",
-     "what": "See your recent mail, and scan it for bills due.",
+     "what": "Recent mail and bills due.",
      "kind": "oauth", "provider": "google",
      "scopes": ["https://www.googleapis.com/auth/gmail.readonly"],
      "console": "https://console.cloud.google.com/apis/credentials",
      "free": "Free for personal use.",
-     "limit": "Read-only. Aanvi cannot send or delete mail.",
+     "limit": "Read only. Aanvi cannot send or delete mail.",
      "try_label": "Show my recent mail"},
     {"id": "calendar", "name": "Google Calendar", "icon": "📅",
      "group": "Google",
-     "what": "Aanvi knows what is coming up in your day.",
+     "what": "What is coming up.",
      "kind": "oauth", "provider": "google",
      "scopes": ["https://www.googleapis.com/auth/calendar.readonly"],
      "console": "https://console.cloud.google.com/apis/credentials",
      "free": "Free for personal use.",
-     "limit": "Read-only. Events are never changed.",
+     "limit": "Read only. Events are never changed.",
      "try_label": "Show what is coming up"},
     {"id": "drive", "name": "Google Drive", "icon": "🗂️",
      "group": "Google",
@@ -83,22 +83,22 @@ CATALOG = [
      "limit": "Sees file names only, not file contents.",
      "try_label": "Show my recent files"},
     {"id": "docs", "name": "Google Docs", "icon": "📄", "group": "Google",
-     "what": "Bring a document's words into Aanvi's memory.",
+     "what": "Read a document into memory.",
      "kind": "oauth", "provider": "google",
      "scopes": ["https://www.googleapis.com/auth/documents.readonly"],
      "console": "https://console.cloud.google.com/apis/credentials",
      "free": "Free for personal use.",
-     "limit": "Read-only, one document at a time.",
+     "limit": "Read only, one document at a time.",
      "try_label": "Read a document",
      "needs_text": "Paste the document link or its ID"},
     {"id": "outlook", "name": "Outlook", "icon": "📬", "group": "Microsoft",
-     "what": "Your Outlook mail and calendar, in your day view.",
+     "what": "Mail and calendar in your day.",
      "kind": "oauth", "provider": "microsoft",
      "scopes": ["offline_access", "Mail.Read", "Calendars.Read",
                 "User.Read"],
      "console": "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
      "free": "Free for personal use.",
-     "limit": "Read-only. Work accounts may need admin approval.",
+     "limit": "Read only. Work accounts may need admin approval.",
      "try_label": "Show my recent mail"},
     {"id": "notion", "name": "Notion", "icon": "📓", "group": "Work",
      "what": "Search the pages you shared with Aanvi.",
@@ -110,13 +110,13 @@ CATALOG = [
      "limit": "Only sees pages you share with the integration.",
      "try_label": "Show my pages"},
     {"id": "github", "name": "GitHub", "icon": "🐙", "group": "Work",
-     "what": "Your projects and recent work, at a glance.",
+     "what": "Projects and recent work.",
      "kind": "key", "provider": "github",
      "fields": [_f("token", "Your GitHub key",
                    placeholder="github_pat_…")],
      "console": "https://github.com/settings/personal-access-tokens/new",
      "free": "Free.",
-     "limit": "Give it read-only access; that is all Aanvi uses.",
+     "limit": "Give it read only access; that is all Aanvi uses.",
      "try_label": "Show my projects"},
     {"id": "canva", "name": "Canva", "icon": "🎨", "group": "Create",
      "what": "See your recent designs.",
@@ -127,12 +127,12 @@ CATALOG = [
      "limit": "Sharing it with other people needs Canva's review.",
      "try_label": "Show my designs"},
     {"id": "zoom", "name": "Zoom", "icon": "🎥", "group": "Work",
-     "what": "Your upcoming meetings in your day view.",
+     "what": "Upcoming meetings.",
      "kind": "oauth", "provider": "zoom",
      "scopes": ["meeting:read:list_meetings", "user:read:user"],
      "console": "https://marketplace.zoom.us/develop/create",
      "free": "Free for your own account.",
-     "limit": "Read-only meeting list.",
+     "limit": "Read only meeting list.",
      "try_label": "Show my meetings"},
     {"id": "instagram", "name": "Instagram", "icon": "📸",
      "group": "Social",
@@ -157,7 +157,7 @@ CATALOG = [
      "try_label": "Show my account"},
     {"id": "tailscale", "name": "Tailscale", "icon": "🔗",
      "group": "Devices",
-     "what": "See your devices — reach Aanvi from anywhere.",
+     "what": "See devices. Reach Aanvi anywhere.",
      "kind": "key", "provider": "tailscale",
      "fields": [_f("token", "Your Tailscale key",
                    placeholder="tskey-api-…"),
@@ -165,10 +165,10 @@ CATALOG = [
                    secret=False, placeholder="you@example.com")],
      "console": "https://login.tailscale.com/admin/settings/keys",
      "free": "Free personal plan.",
-     "limit": "Keys expire (max 90 days) — reconnect when one does.",
+     "limit": "Keys expire within 90 days.",
      "try_label": "Show my devices"},
     {"id": "deepl", "name": "DeepL", "icon": "🌍", "group": "Create",
-     "what": "Translate properly, beyond the built-in words.",
+     "what": "Full translation.",
      "kind": "key", "provider": "deepl",
      "fields": [_f("token", "Your DeepL key",
                    placeholder="…:fx for the free plan")],
@@ -178,26 +178,26 @@ CATALOG = [
      "try_label": "Translate something",
      "needs_text": "Words to translate (into German)"},
     {"id": "gumroad", "name": "Gumroad", "icon": "🛒", "group": "Money",
-     "what": "Your products and sales, without opening Gumroad.",
+     "what": "Products and sales.",
      "kind": "key", "provider": "gumroad",
      "fields": [_f("token", "Your Gumroad key")],
      "console": "https://app.gumroad.com/settings/advanced",
      "free": "Free.",
-     "limit": "Read-only here. Nothing is changed or refunded.",
+     "limit": "Read only here. Nothing is changed or refunded.",
      "try_label": "Show my products"},
     {"id": "chatgpt", "name": "ChatGPT", "icon": "💬", "group": "AI",
-     "what": "Ask OpenAI's models when you want a second brain.",
+     "what": "Ask OpenAI models.",
      "kind": "key", "provider": "openai",
      "fields": [_f("token", "Your OpenAI key", placeholder="sk-…")],
      "console": "https://platform.openai.com/api-keys",
-     "free": "Not free — pay per use.",
+     "free": "Not free. Pay per use.",
      "limit": "ChatGPT Plus does not include this; it is billed "
               "separately by OpenAI. The free local helper in "
               "PROFILE needs no key at all.",
      "try_label": "Check my key"},
     {"id": "custom", "name": "Any other app", "icon": "🧩",
      "group": "More",
-     "what": "Connect almost any app that offers a key.",
+     "what": "Connect an app with a key.",
      "kind": "key", "provider": "custom",
      "fields": [_f("base_url", "The app's web address for data",
                    secret=False, placeholder="https://api.example.com"),
@@ -218,7 +218,7 @@ OAUTH_PROVIDERS = {
         "extra": {"access_type": "offline", "prompt": "consent"},
         "pkce": False, "secret_required": True,
         "steps": [
-            "Tap the button below — Google's page opens. Create a "
+            "Tap the button below: Google's page opens. Create a "
             "project if it asks (any name).",
             "Create credentials → OAuth client ID → Web application. "
             "Under “Authorised redirect URIs” paste the address "
@@ -231,7 +231,7 @@ OAUTH_PROVIDERS = {
         "token": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
         "extra": {}, "pkce": True, "secret_required": False,
         "steps": [
-            "Tap the button below — Microsoft's page opens. "
+            "Tap the button below: Microsoft's page opens. "
             "New registration, any name.",
             "Under Redirect URI choose Web and paste the address "
             "Aanvi shows you. Register.",
@@ -243,7 +243,7 @@ OAUTH_PROVIDERS = {
         "token": "https://api.canva.com/rest/v1/oauth/token",
         "extra": {}, "pkce": True, "secret_required": True,
         "steps": [
-            "Tap the button below — Canva's developer page opens. "
+            "Tap the button below: Canva's developer page opens. "
             "Create an integration (any name).",
             "Add the redirect address Aanvi shows you, and tick "
             "the read scopes for designs and profile.",
@@ -255,7 +255,7 @@ OAUTH_PROVIDERS = {
         "token": "https://zoom.us/oauth/token",
         "extra": {}, "pkce": False, "secret_required": True,
         "steps": [
-            "Tap the button below — Zoom's page opens. Build app → "
+            "Tap the button below: Zoom's page opens. Build app → "
             "General app.",
             "Paste the redirect address Aanvi shows you, add the "
             "meeting read scope.",
@@ -267,33 +267,33 @@ OAUTH_PROVIDERS = {
         "token": "https://graph.facebook.com/v21.0/oauth/access_token",
         "extra": {}, "pkce": False, "secret_required": True,
         "steps": [
-            "Tap the button below — Meta's page opens. Create app "
+            "Tap the button below: Meta's page opens. Create app "
             "→ Other → Business.",
             "Add Facebook Login, paste the redirect address Aanvi "
             "shows you under Valid OAuth Redirect URIs.",
             "Copy the App ID and App secret into the boxes here. "
-            "Once only — or paste an access key instead.",
+            "Once only: or paste an access key instead.",
         ]},
 }
 
 KEY_STEPS = {
-    "notion": ["Tap below — Notion opens. New integration, any name, "
+    "notion": ["Tap below: Notion opens. New integration, any name, "
                "pick your workspace.",
                "Copy the Internal Integration Secret into the box.",
                "In Notion, open each page you want Aanvi to see → "
                "••• → Connections → add your integration."],
-    "github": ["Tap below — GitHub opens. Name it Aanvi, set "
-               "Repository access to read-only.",
+    "github": ["Tap below: GitHub opens. Name it Aanvi, set "
+               "Repository access to read only.",
                "Generate the key and copy it into the box. "
                "GitHub shows it only once."],
-    "tailscale": ["Tap below — Tailscale opens. Generate API key.",
+    "tailscale": ["Tap below: Tailscale opens. Generate API key.",
                   "Copy it into the box, with your network name "
                   "(usually the email you signed up with)."],
-    "deepl": ["Tap below — DeepL opens. Create a free account if "
+    "deepl": ["Tap below: DeepL opens. Create a free account if "
               "needed, then copy your key into the box."],
-    "gumroad": ["Tap below — Gumroad opens at Settings → Advanced. "
+    "gumroad": ["Tap below: Gumroad opens at Settings → Advanced. "
                 "Create an access token and copy it into the box."],
-    "openai": ["Tap below — OpenAI opens. Create a secret key and "
+    "openai": ["Tap below: OpenAI opens. Create a secret key and "
                "copy it into the box. Remember: this is billed "
                "separately from ChatGPT Plus."],
     "custom": ["In that app's settings, find its API key page.",
@@ -378,7 +378,7 @@ def _default_http(method, url, headers=None, body=None, form=None):
         return exc.code, _maybe_json(raw)
     except (urllib.error.URLError, OSError) as exc:
         raise RuntimeError(
-            "could not reach that app (%s) — check your connection"
+            "could not reach that app (%s): check your connection"
             % type(exc).__name__) from exc
 
 
@@ -516,7 +516,7 @@ class ConnectorManager:
     def oauth_callback(self, code, state):
         pending = self._pending.pop(state, None)
         if not pending or time.time() - pending["at"] > 900:
-            raise ValueError("that sign-in link expired — tap "
+            raise ValueError("that sign in link expired: tap "
                              "Connect again")
         entry = BY_ID[pending["service"]]
         prov = OAUTH_PROVIDERS[entry["provider"]]
@@ -539,7 +539,7 @@ class ConnectorManager:
                                  headers=headers, form=form)
         if status != 200 or not data.get("access_token"):
             raise ValueError(
-                "sign-in did not finish (%s). Check the codes and "
+                "sign in did not finish (%s). Check the codes and "
                 "the redirect address match exactly."
                 % (data.get("error_description") or data.get("error")
                    or status))
@@ -559,7 +559,7 @@ class ConnectorManager:
                 record.get("expires_at", 0) > time.time() + 60:
             return record
         if not record.get("refresh_token"):
-            raise ValueError("sign-in expired — tap Connect again")
+            raise ValueError("sign in expired: tap Connect again")
         prov = OAUTH_PROVIDERS[entry["provider"]]
         app = self.store.get_app(entry["provider"])
         form = {"grant_type": "refresh_token",
@@ -577,7 +577,7 @@ class ConnectorManager:
         status, data = self.http("POST", prov["token"],
                                  headers=headers, form=form)
         if status != 200 or not data.get("access_token"):
-            raise ValueError("sign-in expired — tap Connect again")
+            raise ValueError("sign in expired: tap Connect again")
         record = dict(record)
         record["access_token"] = data["access_token"]
         record["refresh_token"] = data.get(
@@ -599,7 +599,7 @@ class ConnectorManager:
                 "account": record.get("account", "")}
 
     def gmail_bills(self, limit=10):
-        """Read-only Gmail scan for bills -> due-payment candidates.
+        """Read only Gmail scan for bills -> due-payment candidates.
 
         Searches recent mail for invoice/bill wording, reads those
         messages, and parses who/how much/when. Nothing is sent,
@@ -612,7 +612,7 @@ class ConnectorManager:
         record = self.store.get_connection("gmail")
         if not record:
             raise ValueError(
-                "Connect Gmail in APPS first — then I can scan it "
+                "Connect Gmail in APPS first: then I can scan it "
                 "for bills. Or paste a bill on TODAY, or just tell "
                 "me: I owe City Power €84.20 due tomorrow.")
         record = self._refresh(entry, record)
@@ -662,11 +662,11 @@ class ConnectorManager:
     def _get(self, url, headers):
         status, data = self.http("GET", url, headers=headers)
         if status in (401, 403):
-            raise ValueError("that key was refused — it may have "
+            raise ValueError("that key was refused: it may have "
                              "expired or lack permission. "
                              "Reconnect with a fresh one.")
         if status != 200:
-            raise ValueError("the app answered %s — try again in a "
+            raise ValueError("the app answered %s: try again in a "
                              "moment" % status)
         return data
 
@@ -698,7 +698,7 @@ class ConnectorManager:
                     "&metadataHeaders=From" % msg["id"], auth)
                 heads = {h["name"]: h["value"] for h in
                          detail.get("payload", {}).get("headers", [])}
-                lines.append("%s — %s" % (heads.get("Subject",
+                lines.append("%s: %s" % (heads.get("Subject",
                                                      "(no subject)"),
                                           heads.get("From", "")))
             return lines or ["No mail found."]
@@ -748,7 +748,7 @@ class ConnectorManager:
             data = self._get(
                 "https://graph.microsoft.com/v1.0/me/messages"
                 "?$top=5&$select=subject,from", auth)
-            lines = ["%s — %s" % (
+            lines = ["%s: %s" % (
                 m.get("subject", "(no subject)"),
                 ((m.get("from") or {}).get("emailAddress") or {})
                 .get("address", "")) for m in data.get("value", [])]
@@ -773,7 +773,7 @@ class ConnectorManager:
                             t.get("plain_text", "")
                             for t in prop.get("title", []))
                 lines.append(title or page.get("object", "page"))
-            return lines or ["No shared pages yet — share a page "
+            return lines or ["No shared pages yet: share a page "
                              "with the integration in Notion."]
         if sid == "github":
             headers = dict(auth, Accept="application/vnd.github+json")
@@ -857,7 +857,7 @@ class ConnectorManager:
         if sid == "chatgpt":
             data = self._get("https://api.openai.com/v1/models", auth)
             count = len(data.get("data", []))
-            return ["Key works — %d models available" % count]
+            return ["Key works: %d models available" % count]
         if sid == "custom":
             base = record["fields"]["base_url"].rstrip("/")
             path = text if text.startswith("/") else "/"

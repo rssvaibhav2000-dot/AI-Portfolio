@@ -300,10 +300,58 @@ def _cloze(sentence, term):
                   sentence, count=1, flags=re.I)
 
 
-def material_quiz(material, count=8, seed=0):
-    """Interactive MCQ quiz grounded in sentences from the material."""
+DONE_STUDYING_PHRASES = {
+    "i am done studying", "im done studying", "i m done studying",
+    "done studying", "i finished studying", "i have finished studying",
+    "ive finished studying", "i ve finished studying",
+    "finished studying", "i am done with studying",
+    "done with studying", "study done", "studying done",
+    "i am finished studying", "test me on my material",
+    "test me from my material", "quiz me from my material",
+}
+
+RETEST_PHRASES = {
+    "retest me", "re test me", "test me again",
+    "retest my weak parts", "test my weak parts",
+    "quiz my weak parts", "i am done restudying",
+    "im done restudying", "done restudying",
+    "i studied the weak parts", "i am done studying again",
+}
+
+
+def _spoken_phrase(text):
+    phrase = str(text or "").lower().replace("’", "'")
+    phrase = phrase.replace("i'm", "im").replace("i've", "ive")
+    phrase = re.sub(r"[^a-z0-9 ]+", " ", phrase)
+    return _clean(phrase)
+
+
+def is_done_studying(text):
+    """True for the plain words a student says when ready to be tested."""
+    return _spoken_phrase(text) in DONE_STUDYING_PHRASES
+
+
+def is_retest_request(text):
+    return _spoken_phrase(text) in RETEST_PHRASES
+
+
+def material_quiz(material, count=8, seed=0, section_ids=None,
+                  section_titles=None):
+    """Interactive MCQ quiz grounded in sentences from the material.
+
+    Pass section ids or titles for a focused retest. Questions still
+    come only from those parts of the uploaded material.
+    """
     count = max(1, min(30, int(count or 8)))
     sections = material.get("sections") or []
+    if section_ids:
+        wanted = {int(value) for value in section_ids}
+        sections = [section for section in sections
+                    if int(section.get("id") or 0) in wanted]
+    if section_titles:
+        wanted = {str(value).lower() for value in section_titles}
+        sections = [section for section in sections
+                    if str(section.get("title") or "").lower() in wanted]
     all_terms = material.get("key_terms") or []
     candidates = []
     for section in sections:
@@ -437,30 +485,105 @@ def paper_markdown(paper, include_answers=False):
     return "\n".join(lines) + "\n"
 
 
-def score_attempt(quiz, answers):
-    """Score submitted choices and identify weak sections."""
+def score_attempt(quiz, answers, material=None):
+    """Score answers and name the exact parts to study again."""
     answers = answers or {}
-    rows, weak = [], Counter()
+    rows = []
+    by_section = {}
     score = 0
     for question in quiz:
         given = str(answers.get(str(question["id"]),
                                 answers.get(question["id"], "")))
         right = given.lower() == str(question["answer"]).lower()
         score += bool(right)
+        title = question.get("section") or "Your material"
+        stats = by_section.setdefault(title, {
+            "section": title,
+            "section_id": question.get("section_id"),
+            "correct": 0, "total": 0, "missed_terms": [],
+        })
+        stats["total"] += 1
+        stats["correct"] += bool(right)
         if not right:
-            weak[question.get("section") or "Material"] += 1
+            stats["missed_terms"].append(str(question["answer"]))
         rows.append({"id": question["id"], "given": given,
                      "answer": question["answer"], "right": right,
-                     "section": question.get("section", ""),
+                     "section": title,
+                     "section_id": question.get("section_id"),
                      "explain": question.get("explain", "")})
     percent = round(100 * score / len(quiz)) if quiz else 0
-    return {"score": score, "of": len(quiz), "percent": percent,
-            "weak_sections": [name for name, _ in weak.most_common()],
-            "rows": rows,
-            "next_step": ("Move to a timed question paper."
-                          if percent >= 80 else
-                          "Re-study the weak sections, then quiz again "
-                          "tomorrow — spacing beats cramming.")}
+    topics = []
+    for stats in by_section.values():
+        stats["percent"] = round(
+            100 * stats["correct"] / stats["total"]) if stats["total"] else 0
+        stats["strong"] = stats["correct"] == stats["total"]
+        topics.append(stats)
+    topics.sort(key=lambda item: (item["percent"], item["section"]))
+    weak_topics = [item for item in topics if not item["strong"]]
+    strong_topics = [item for item in topics if item["strong"]]
+    plan = restudy_plan(material, weak_topics) if material else []
+    strong = bool(quiz) and not weak_topics
+    return {
+        "score": score, "of": len(quiz), "percent": percent,
+        "strong": strong,
+        "weak_sections": [item["section"] for item in weak_topics],
+        "weak_section_ids": [item["section_id"] for item in weak_topics
+                             if item["section_id"] is not None],
+        "strong_sections": [item["section"] for item in strong_topics],
+        "topics": topics, "weak_topics": weak_topics,
+        "restudy_plan": plan, "rows": rows,
+        "next_step": ("Strong. Try a timed paper when ready."
+                      if strong else
+                      "Study the weak parts below. Then retest only those."),
+    }
+
+
+def restudy_plan(material, weak_topics):
+    """A short plan for weak parts only. Nothing else is added."""
+    sections = {section.get("title"): section
+                for section in (material or {}).get("sections", [])}
+    by_id = {section.get("id"): section
+             for section in (material or {}).get("sections", [])}
+    plan = []
+    for topic in weak_topics or []:
+        section = by_id.get(topic.get("section_id")) or sections.get(
+            topic.get("section"), {})
+        missed = list(dict.fromkeys(topic.get("missed_terms") or []))
+        terms = missed or list(section.get("key_terms") or [])[:4]
+        minutes = min(30, max(10, 8 + 6 * len(missed)))
+        steps = [
+            f"Read {topic['section']} again.",
+            "Close it. Say the main idea aloud.",
+        ]
+        if terms:
+            steps.append("Learn these words: " + ", ".join(terms) + ".")
+        plan.append({
+            "section": topic["section"],
+            "section_id": topic.get("section_id"),
+            "minutes": minutes,
+            "missed_terms": missed,
+            "key_terms": list(section.get("key_terms") or [])[:6],
+            "steps": steps,
+        })
+    return plan
+
+
+def done_studying_quiz(material, seed=0):
+    """A test across the uploaded material after study time."""
+    sections = material.get("sections") or []
+    count = min(16, max(8, len(sections) * 2))
+    return material_quiz(material, count=count, seed=seed)
+
+
+def retest_quiz(material, weak_section_ids=None, weak_sections=None,
+                seed=0):
+    """A fresh test on weak parts only, until they are strong."""
+    ids = list(weak_section_ids or [])
+    titles = list(weak_sections or [])
+    count = min(12, max(4, 3 * max(1, len(ids or titles))))
+    return material_quiz(material, count=count, seed=seed,
+                         section_ids=ids or None,
+                         section_titles=titles if not ids else None)
 
 
 def language_progress(learn_state, flashcards=None, attempts=None):
