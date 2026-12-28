@@ -55,7 +55,7 @@ class TranscribeBrainTests(unittest.TestCase):
 
     def test_groq_whisper_mock(self):
         store = BrainStore()
-        store.connect("groq", "gsk-test-key-123456")
+        store.connect("groq", "gsk_test_key_123456")
         seen = {}
 
         def transport(url, fields, field, filename, data, mime, headers):

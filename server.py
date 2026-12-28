@@ -917,7 +917,8 @@ def _handle_api(agent, path, data, ctx=None):
             status = brains.connect(
                 _require(data, "provider", str),
                 _require(data, "key", str),
-                data.get("model") or None)
+                data.get("model") or None, validate=True,
+                transport=ctx.get("brain_transport"))
             return {"brain": status}
         if action == "disconnect":
             return {"brain": brains.disconnect(
@@ -1701,7 +1702,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
             if cookie:
-                self.send_header("Set-Cookie", cookie)
+                for one in (cookie if isinstance(cookie, list)
+                            else [cookie]):
+                    self.send_header("Set-Cookie", one)
             self.end_headers()
             self.wfile.write(body)
 
@@ -1712,9 +1715,19 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 if token:
                     secure = ("; Secure" if self.headers.get(
                         "X-Forwarded-Proto", "") == "https" else "")
-                    cookie = (f"aanvi_session={token}; HttpOnly; "
-                              "SameSite=Lax; Path=/; Max-Age=7776000"
-                              + secure)
+                    cookie = [
+                        f"aanvi_session={token}; HttpOnly; "
+                        "SameSite=Lax; Path=/; Max-Age=7776000" + secure]
+                    profile = payload.get("profile") or {}
+                    if profile.get("username"):
+                        # Username only, readable by the page, so the
+                        # login form remembers it even if localStorage
+                        # was cleared or Safari/PWA storage differs.
+                        cookie.append(
+                            "aanvi_username="
+                            + urllib.parse.quote(profile["username"])
+                            + "; SameSite=Lax; Path=/; "
+                              "Max-Age=7776000" + secure)
                 elif payload.pop("_clear_cookie", None):
                     cookie = ("aanvi_session=; HttpOnly; SameSite=Lax; "
                               "Path=/; Max-Age=0")

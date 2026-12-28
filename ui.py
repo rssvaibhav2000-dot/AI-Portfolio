@@ -1143,7 +1143,7 @@ $("#body-aanvi").innerHTML = `
   <div class="row" style="margin-top:0"><input id="aCmd" aria-label="Ask Aanvi" placeholder='remember Berlin train platform nine' value="recall train platform">
   <button class="primary" id="aGo">Ask</button><button id="aMic" title="Speak instead of typing">🎙 Speak</button>
   <button id="aAsk" title="A fuller answer, using what Aanvi remembers about you">Ask smarter</button></div>
-  <div class="row"><label class="switch"><input type="checkbox" id="aSpeak"><span class="track"></span> read replies aloud</label>
+  <div class="row"><label class="switch"><input type="checkbox" id="aSpeak" checked><span class="track"></span> read replies aloud</label>
   <span class="muted small" id="voiceNote"></span></div>
   <div class="chips">${["what can you do?","remember Berlin train platform nine","recall train platform","remind me to book dentist tomorrow","today","add Oat Milk to Groceries","request pay rent 500","translate Bahnhof Ausgang Rechnung","negotiate: today only, trust me, revised price","teach me Spanish","compare prices: Shop A 100 + 5 shipping, Shop B 90 + 20 shipping","check amounts 10, 10, 5000","share with Partner: sunset on Saturday","show my mail","history in near"].map(c=>`<button class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <label>Answer</label><div class="out" id="aOut"></div>
@@ -1494,6 +1494,47 @@ async function listenOnce(micPromise, lang, opts){
 
 /* Emotional voice: warm voice choice + feeling based pace, pitch and
    pauses between sentences, so replies sound spoken, not read out. */
+let speechUnlocked = false;
+function unlockSpeech(){
+  /* iPhone Safari/PWA: speechSynthesis often stays silent when the
+     first utterance is created after an async fetch or recording.
+     Unlock it inside the user's tap, then later replies can speak. */
+  if(!("speechSynthesis" in window)) return;
+  try{
+    speechSynthesis.resume();
+    if(speechUnlocked) return;
+    speechUnlocked = true;
+    const u = new SpeechSynthesisUtterance(" ");
+    u.volume = 0; u.rate = 1;
+    speechSynthesis.speak(u);
+  }catch(e){}
+}
+document.addEventListener("pointerdown", unlockSpeech, {passive:true});
+function queueSpeech(text, voice, lang, onDone){
+  if(!("speechSynthesis" in window)){ if(onDone) onDone(); return; }
+  const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
+  const sentences = String(text).slice(0, 900)
+    .match(/[^.!?…]+[.!?…]*/g) || [String(text)];
+  const start = () => {
+    try{ speechSynthesis.resume(); }catch(e){}
+    let left = sentences.length;
+    const done = () => { if(--left <= 0 && onDone) onDone(); };
+    sentences.forEach(sentence => {
+      const clean = sentence.trim(); if(!clean){ done(); return; }
+      const u = new SpeechSynthesisUtterance(clean);
+      u.lang = lang === "en" ? "en-US" : (lang || "en-US");
+      u.rate = v.rate; u.pitch = v.pitch; u.volume = 1;
+      const chosen = warmVoice(lang || "en"); if(chosen) u.voice = chosen;
+      u.onend = done; u.onerror = done;
+      speechSynthesis.speak(u);
+    });
+    if(onDone) setTimeout(onDone, 4000 + String(text).length * 90);
+  };
+  /* Safari can swallow speak() called in the same tick as cancel(). */
+  if(speechSynthesis.speaking || speechSynthesis.pending){
+    speechSynthesis.cancel(); setTimeout(start, 80);
+  }else start();
+}
 function warmVoice(lang){
   const voices = speechSynthesis.getVoices();
   const saved = localStorage.getItem("aanvi-voice");
@@ -1504,27 +1545,12 @@ function warmVoice(lang){
     || voices[0];
 }
 function speak(text, voice){
-  if(!$("#aSpeak").checked || !("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
+  if(!$("#aSpeak").checked) return;
   const lang = (window.__profile && window.__profile.language) || "en";
-  const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
-  const sentences = String(text).slice(0, 900)
-    .match(/[^.!?…]+[.!?…]*/g) || [String(text)];
-  sentences.forEach((sentence, i) => {
-    const u = new SpeechSynthesisUtterance(sentence.trim());
-    u.lang = lang; u.rate = v.rate; u.pitch = v.pitch;
-    const chosen = warmVoice(lang); if(chosen) u.voice = chosen;
-    if(i) u.text = sentence.trim();
-    speechSynthesis.speak(u);
-    if(i < sentences.length - 1 && v.pause_ms > 300){
-      const pause = new SpeechSynthesisUtterance("…");
-      pause.rate = 0.5; pause.volume = 0.01;
-      speechSynthesis.speak(pause);
-    }
-  });
+  queueSpeech(text, voice, lang);
 }
 let aMicStop = null;
-$("#aMic").onclick = () => {
+$("#aMic").onclick = () => { unlockSpeech();
   if(aMicStop){ aMicStop(); return; }
   const mic = requestMicrophone();
   $("#aMic").textContent = "● Listening… tap to stop";
@@ -1537,7 +1563,7 @@ $("#aMic").onclick = () => {
     .finally(() => { aMicStop = null;
       $("#aMic").textContent = "🎙 Speak"; });
 };
-$("#aAsk").onclick = async () => { const out = $("#aOut"); try{
+$("#aAsk").onclick = async () => { unlockSpeech(); const out = $("#aOut"); try{
   show(out, "Thinking…");
   const r = await api("/api/llm", {action:"ask", text:$("#aCmd").value});
   if(r.capabilities) renderCaps(r.capabilities);
@@ -1571,25 +1597,11 @@ function addBubble(who, text, interim=false){
 }
 function speakLive(text, voice){
   return new Promise(resolve => {
-    if(!$("#liveSpeak").checked || !("speechSynthesis" in window)){
-      resolve(); return;
-    }
+    if(!$("#liveSpeak").checked){ resolve(); return; }
     live.speaking = true; setLive("speaking", "Aanvi is speaking…");
     const lang = (window.__profile && window.__profile.language) || "en";
-    const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
-    const sentences = String(text).slice(0, 900).match(/[^.!?…]+[.!?…]*/g) || [String(text)];
-    let left = sentences.length;
-    const done = () => { if(--left <= 0){ live.speaking = false; resolve(); } };
-    speechSynthesis.cancel();
-    sentences.forEach(sentence => {
-      const u = new SpeechSynthesisUtterance(sentence.trim());
-      u.lang = lang; u.rate = v.rate; u.pitch = v.pitch;
-      const chosen = warmVoice(lang); if(chosen) u.voice = chosen;
-      u.onend = done; u.onerror = done;
-      speechSynthesis.speak(u);
-    });
-    setTimeout(() => { if(live.speaking){ live.speaking = false; resolve(); } },
-               4000 + String(text).length * 90);
+    queueSpeech(text, voice, lang, () => {
+      live.speaking = false; resolve(); });
   });
 }
 async function liveTurn(text){
@@ -1662,8 +1674,19 @@ function startLiveWithMic(mic){
   addBubble("aanvi", $("#greeting").textContent || "Hello, I'm listening.");
   startListening();
 }
-$("#liveStart").onclick = () => startLiveWithMic(requestMicrophone());
+$("#liveStart").onclick = () => { unlockSpeech(); startLiveWithMic(requestMicrophone()); };
 $("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep everything safe here.");
+(function speakToggle(){
+  let on = true;
+  try{ on = localStorage.getItem("aanvi-speak") !== "0"; }catch(e){}
+  $("#aSpeak").checked = on; $("#liveSpeak").checked = on;
+  const sync = value => { $("#aSpeak").checked = value;
+    $("#liveSpeak").checked = value;
+    try{ localStorage.setItem("aanvi-speak", value ? "1" : "0"); }catch(e){}
+    if(value) unlockSpeech(); };
+  $("#aSpeak").onchange = () => sync($("#aSpeak").checked);
+  $("#liveSpeak").onchange = () => sync($("#liveSpeak").checked);
+})();
 
 /* ---------- talking in every module ----------
    Same Aanvi, same routing, same history: from any of the 14
@@ -1671,19 +1694,9 @@ $("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep ever
    the microphone opens on your tap and closes after one turn. */
 let moduleStop = null;
 function speakModule(text, voice){
-  if(!("speechSynthesis" in window)) return;
   if($("#liveSpeak") && !$("#liveSpeak").checked) return;
   const lang = (window.__profile && window.__profile.language) || "en";
-  const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
-  const sentences = String(text).slice(0, 900)
-    .match(/[^.!?…]+[.!?…]*/g) || [String(text)];
-  speechSynthesis.cancel();
-  sentences.forEach(sentence => {
-    const u = new SpeechSynthesisUtterance(sentence.trim());
-    u.lang = lang; u.rate = v.rate; u.pitch = v.pitch;
-    const chosen = warmVoice(lang); if(chosen) u.voice = chosen;
-    speechSynthesis.speak(u);
-  });
+  queueSpeech(text, voice, lang);
 }
 async function moduleTalkRun(id, text){
   const out = $("#talk-out-" + id);
@@ -1705,7 +1718,7 @@ async function moduleTalkRun(id, text){
         : "Done."), r.result.voice);
   }catch(e){ fail(out, e); }
 }
-function moduleTalk(id, btn){
+function moduleTalk(id, btn){ unlockSpeech();
   const out = $("#talk-out-" + id);
   const input = document.querySelector(`[data-talk-input="${id}"]`);
   if(moduleStop){ moduleStop(); return; }
@@ -3071,15 +3084,7 @@ $("#body-learn").innerHTML = `
   <p class="muted small">Placement is a guide, not an exam.</p></div>
 </div>`;
 let learnData = null, currentLesson = null;
-function speakIn(text, lang){
-  if(!("speechSynthesis" in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = lang; u.rate = 0.88;
-  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith(lang));
-  if(voice) u.voice = voice;
-  speechSynthesis.speak(u);
-}
+function speakIn(text, lang){ unlockSpeech(); queueSpeech(text, null, lang); }
 function renderLearn(data){
   if(!data) return; learnData = data;
   const state = data.learn;
@@ -3970,12 +3975,20 @@ function onboardChoice(){ try{ return localStorage.getItem("aanvi-onboarding"); 
 function setOnboardChoice(v){ try{
   if(v) localStorage.setItem("aanvi-onboarding", v);
   else localStorage.removeItem("aanvi-onboarding"); }catch(e){} }
-function rememberedUsername(){ try{ return localStorage.getItem("aanvi-username") || ""; }catch(e){ return ""; } }
+function rememberedUsername(){
+  try{ const saved = localStorage.getItem("aanvi-username"); if(saved) return saved; }catch(e){}
+  const hit = document.cookie.split(";").map(x => x.trim())
+    .find(x => x.startsWith("aanvi_username="));
+  return hit ? decodeURIComponent(hit.slice("aanvi_username=".length)) : "";
+}
 function rememberUsername(username, keep){
   /* Username only, on this device only. Password is never stored. */
   try{
-    if(keep && username) localStorage.setItem("aanvi-username", username);
-    else if(!keep) localStorage.removeItem("aanvi-username");
+    if(keep && username){ localStorage.setItem("aanvi-username", username);
+      document.cookie = "aanvi_username=" + encodeURIComponent(username) +
+        "; SameSite=Lax; Path=/; Max-Age=7776000"; }
+    else if(!keep){ localStorage.removeItem("aanvi-username");
+      document.cookie = "aanvi_username=; SameSite=Lax; Path=/; Max-Age=0"; }
   }catch(e){}
 }
 function autoBackupSelected(){
@@ -4231,7 +4244,7 @@ async function refreshBrains(){
       try{
         await api("/api/brain", {action:"connect", provider:id,
           key:$("#brain-key-" + id).value, model:$("#brain-model-" + id).value});
-        show($("#brainOut"), "🧠 Connected. Tap <b>Test</b>, then use <b>Ask smarter</b> in AANVI.");
+        show($("#brainOut"), "🧠 Connected and tested. She can listen and answer smarter now.");
         refreshBrains(); refreshProfile();
       }catch(e){ fail($("#brainOut"), e); }
     });

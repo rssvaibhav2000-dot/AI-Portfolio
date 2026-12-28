@@ -428,11 +428,15 @@ class TestBrains(unittest.TestCase):
     def test_brain_api_and_key_never_shown(self):
         from brains import BrainStore
         agent = Aanvi()
-        ctx = {"brains": BrainStore()}
+        ctx = {"brains": BrainStore(),
+               "brain_transport": lambda u, p, h: {
+                   "choices": [{"message": {"content": "Hello"}}],
+                   "usage": {"prompt_tokens": 1,
+                             "completion_tokens": 1}}}
         made = handle_api(agent, "/api/brain",
                           {"action": "connect", "provider": "groq",
-                           "key": "gsk-testkey123456789"}, ctx)
-        self.assertNotIn("gsk-testkey", json.dumps(made))
+                           "key": "gsk_testkey123456789"}, ctx)
+        self.assertNotIn("gsk_testkey", json.dumps(made))
         self.assertEqual(made["brain"]["active"], "groq")
         agent.close()
 

@@ -50,10 +50,10 @@ PROVIDERS = {
     },
     "groq": {
         "name": "Groq", "icon": "⚡",
-        "default_model": "llama-3.3-70b-versatile",
+        "default_model": "openai/gpt-oss-20b",
         "console": "https://console.groq.com/keys",
         "cost": "Free tier with daily limits, checked Dec 2026.",
-        "rate_in": 0.59, "rate_out": 0.79, "kind": "openai",
+        "rate_in": 0.075, "rate_out": 0.30, "kind": "openai",
         "url": "https://api.groq.com/openai/v1/chat/completions",
     },
     "openrouter": {
@@ -68,6 +68,26 @@ PROVIDERS = {
 
 MAX_TOKENS = 700
 TIMEOUT = 30
+# Groq retired these for free/developer accounts 16 Aug 2026; a stored
+# old model returns 403 model access, which looked like a bad key.
+RETIRED_MODELS = {
+    "groq": {"llama-3.3-70b-versatile": "openai/gpt-oss-20b",
+             "llama-3.1-8b-instant": "openai/gpt-oss-20b"},
+}
+
+
+def clean_key(key):
+    """Paste-safe key: drop whitespace and wrapping quotes."""
+    if not isinstance(key, str):
+        return ""
+    return key.strip().strip('"').strip("'").strip().replace(
+        " ", "").replace("\n", "").replace("\r", "").replace("\t", "")
+
+
+def live_model(provider, model):
+    model = str(model or "").strip()
+    return RETIRED_MODELS.get(provider, {}).get(
+        model, model or PROVIDERS[provider]["default_model"])
 
 
 class BrainStore:
@@ -84,6 +104,12 @@ class BrainStore:
                     saved = json.load(handle)
                 if isinstance(saved, dict):
                     self.data.update(saved)
+                for pid, brain in (self.data.get("brains")
+                                   or {}).items():
+                    if pid in PROVIDERS and isinstance(brain, dict):
+                        brain["model"] = live_model(
+                            pid, brain.get("model"))
+                        brain["key"] = clean_key(brain.get("key"))
             except (OSError, ValueError):
                 pass
 
@@ -113,18 +139,37 @@ class BrainStore:
             } for pid, p in PROVIDERS.items()],
         }
 
-    def connect(self, provider, key, model=None):
+    def connect(self, provider, key, model=None, validate=False,
+                transport=None):
         if provider not in PROVIDERS:
             raise ValueError(f"unknown brain {provider!r}")
-        if not isinstance(key, str) or len(key.strip()) < 12:
+        key = clean_key(key)
+        if len(key) < 12:
             raise ValueError("that does not look like an API key")
+        if provider == "groq" and not key.startswith("gsk_"):
+            raise ValueError(
+                "that does not look like a Groq key: Groq keys "
+                "start with gsk_ . Copy it again from Groq console")
+        previous = self.data["brains"].get(provider)
+        previous_active = self.data.get("active")
         self.data["brains"][provider] = {
-            "key": key.strip(),
-            "model": (model or PROVIDERS[provider]["default_model"])
-                     .strip(),
+            "key": key,
+            "model": live_model(provider, model),
             "connected": datetime.date.today().isoformat()}
-        if not self.data.get("active"):
-            self.data["active"] = provider
+        self.data["active"] = provider
+        if validate:
+            try:
+                self.chat("You are Aanvi. Reply with one word.",
+                          "Say hello.", transport=transport)
+            except Exception:
+                # Never leave a refused key saved as connected.
+                if previous:
+                    self.data["brains"][provider] = previous
+                else:
+                    self.data["brains"].pop(provider, None)
+                self.data["active"] = previous_active
+                self.save()
+                raise
         self.save()
         return self.status()
 
@@ -177,7 +222,7 @@ class BrainStore:
             raise ValueError("no brain connected")
         self._count_ask()
         spec = PROVIDERS[provider]
-        model, key = brain["model"], brain["key"]
+        model, key = live_model(provider, brain.get("model")), clean_key(brain.get("key"))
         send = transport or _post_json
         if spec["kind"] == "anthropic":
             payload = {"model": model, "max_tokens": MAX_TOKENS,
@@ -308,8 +353,10 @@ def _post_json(url, payload, headers):
         except Exception:
             pass
         if exc.code in (401, 403):
-            raise ValueError("the brain refused that key: "
-                             "check it and try again")
+            raise ValueError(
+                "the brain refused that key or model"
+                + (f": {detail}" if detail else
+                   ": check the key and model, then try again"))
         if exc.code == 429:
             raise ValueError("the brain says rate limit or billing "
                              "limit: check your provider account")
@@ -341,9 +388,17 @@ def _post_multipart(url, fields, file_field, filename, data, mime, headers):
         with urllib.request.urlopen(request, timeout=TIMEOUT) as r:
             return json.loads(r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as exc:
+        detail = ""
+        try:
+            body = json.loads(exc.read().decode("utf-8", "replace"))
+            detail = str((body.get("error") or {}).get(
+                "message") or "")[:160]
+        except Exception:
+            pass
         if exc.code in (401, 403):
-            raise ValueError("the listening brain refused that key: "
-                             "check it in PROFILE")
+            raise ValueError(
+                "the listening brain refused that key"
+                + (f": {detail}" if detail else ": check it in PROFILE"))
         if exc.code == 429:
             raise ValueError("listening limit reached: try again later "
                              "or type instead")
