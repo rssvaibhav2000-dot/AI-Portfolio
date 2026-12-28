@@ -288,7 +288,7 @@ class FileStore:
 # ------------------------------------------------------------- manager
 
 class BackupManager:
-    def __init__(self, store, passphrase, data_dir, debounce=5):
+    def __init__(self, store, passphrase, data_dir, debounce=1):
         self.store = store
         self.passphrase = passphrase
         self.data_dir = data_dir
@@ -298,6 +298,8 @@ class BackupManager:
         self.last_backup_at = None
         self.last_error = None
         self.restored_on_start = False
+        self.pending = False
+        self.kind = "file"
 
     @classmethod
     def from_env(cls, data_dir, env=None):
@@ -313,13 +315,23 @@ class BackupManager:
             store = FileStore(env["AANVI_BACKUP_FILE"])
             kind = "file"
         else:
-            return None
+            # Automatic by default once a key exists: encrypted file
+            # beside the data folder. Turso is the redeploy safe route
+            # on a free host; status says which one is active.
+            store = FileStore(os.path.join(
+                os.path.dirname(os.path.abspath(data_dir)),
+                "aanvi-backup.bak"))
+            kind = "local-file"
         manager = cls(store, passphrase, data_dir)
         manager.kind = kind
         return manager
 
     def status(self):
-        return {"on": True, "store": getattr(self, "kind", "file"),
+        kind = getattr(self, "kind", "file")
+        return {"on": True, "automatic": True, "selected": True,
+                "store": kind,
+                "redeploy_safe": kind == "turso",
+                "pending": self.pending,
                 "last_backup_at": self.last_backup_at,
                 "restored_on_start": self.restored_on_start,
                 "error": self.last_error}
@@ -341,8 +353,25 @@ class BackupManager:
             self.last_error = type(exc).__name__
             return False
 
+    def startup_backup(self, background=True):
+        """Automatic save on startup when data already exists."""
+        if data_dir_is_empty(self.data_dir):
+            return False
+        self.pending = True
+        if background:
+            thread = threading.Thread(
+                target=self.backup_now, daemon=True,
+                name="aanvi-startup-backup")
+            thread.start()
+            return True
+        return self.backup_now()["ok"]
+
     def backup_now(self):
         with self._lock:
+            if self._timer:
+                self._timer.cancel()
+                self._timer = None
+            self.pending = False
             try:
                 blob = encrypt_blob(
                     snapshot_data_dir(self.data_dir), self.passphrase)
@@ -356,8 +385,9 @@ class BackupManager:
                 return {"ok": False, "error": self.last_error}
 
     def mark_dirty(self):
-        """Debounced automatic backup after changes settle."""
+        """Automatic backup after a change, coalesced for 1 second."""
         with self._lock:
+            self.pending = True
             if self._timer:
                 self._timer.cancel()
             self._timer = threading.Timer(self.debounce, self.backup_now)

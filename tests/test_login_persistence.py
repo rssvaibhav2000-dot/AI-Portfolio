@@ -189,3 +189,51 @@ class UiLoginTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomaticBackupTest(unittest.TestCase):
+    def test_startup_and_change_save_by_themselves(self):
+        with tempfile.TemporaryDirectory() as root:
+            data = os.path.join(root, "data")
+            os.makedirs(data)
+            store = ProfileStore(os.path.join(data, "profiles.db"))
+            store.register("vaibhav", "correct horse")
+            store.close()
+            manager = BackupManager(
+                FileStore(os.path.join(root, "bk.bin")), KEY, data,
+                debounce=0.05)
+            status = manager.status()
+            self.assertTrue(status["automatic"])
+            self.assertTrue(status["selected"])
+            # Startup with existing data: no manual tap.
+            self.assertTrue(manager.startup_backup(background=False))
+            self.assertTrue(os.path.exists(os.path.join(root, "bk.bin")))
+            first = manager.last_backup_at
+            self.assertIsNotNone(first)
+            # Data change: mark_dirty saves by itself.
+            manager.last_backup_at = None
+            manager.mark_dirty()
+            self.assertTrue(manager.pending)
+            deadline = time.time() + 5
+            while manager.last_backup_at is None and time.time() < deadline:
+                time.sleep(0.05)
+            self.assertIsNotNone(manager.last_backup_at)
+            self.assertFalse(manager.pending)
+
+    def test_default_local_file_when_only_key_set(self):
+        with tempfile.TemporaryDirectory() as root:
+            data = os.path.join(root, "data")
+            os.makedirs(data)
+            manager = BackupManager.from_env(
+                data, {"AANVI_BACKUP_KEY": KEY})
+            self.assertIsNotNone(manager)
+            self.assertEqual(manager.status()["store"], "local-file")
+            self.assertFalse(manager.status()["redeploy_safe"])
+
+    def test_ui_selected_by_default_no_manual_button(self):
+        self.assertIn('id="oAutoBackup" checked', PAGE)
+        self.assertIn('id="pAutoBackup" checked', PAGE)
+        self.assertIn("Automatic backup is on", PAGE)
+        self.assertIn("aanvi-auto-backup", PAGE)
+        self.assertNotIn("Back up now", PAGE)
+        self.assertNotIn("backupNow", PAGE)

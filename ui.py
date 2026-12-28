@@ -566,6 +566,8 @@ pre,iframe,img,video{max-width:100%}
   <label for="oUser">Username</label>
   <input id="oUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="username">
   <label class="switch"><input type="checkbox" id="oRemember" checked><span class="track"></span> Remember my username on this device</label>
+  <label class="switch"><input type="checkbox" id="oAutoBackup" checked><span class="track"></span> Automatic backup</label>
+  <p class="muted small">Selected for you. It saves itself, no button needed.</p>
   <p class="muted small">Only the username is remembered. Never your password. Signed in 90 days.</p>
   <label for="oPass">Password (8+ characters)</label>
   <input id="oPass" type="password" autocomplete="new-password">
@@ -3886,9 +3888,10 @@ $("#body-profile").innerHTML = `
   <p class="muted small">One file moves your Aanvi. Nothing is erased.</p>
   <div class="out" id="sOut"></div>
   <h3 style="margin-top:16px">Automatic backup</h3>
+  <label class="switch"><input type="checkbox" id="pAutoBackup" checked><span class="track"></span> Automatic backup selected</label>
   <div class="out" id="backupOut">Checking…</div>
-  <div class="row"><button id="backupNow">Back up now</button></div>
-  <p class="muted small">Encrypted before it leaves. Download a copy every week too.</p></div>
+  <p class="muted small">Saves itself on create, login and changes.</p>
+  <p class="muted small">Encrypted before it leaves. Download weekly too.</p></div>
  <div class="card"><h3>How Aanvi knows you <span>yours to change or erase</span></h3>
   <div class="out" id="personaOut">Learning…</div>
   <label>Call you</label><input id="perName" placeholder="your name">
@@ -3975,6 +3978,15 @@ function rememberUsername(username, keep){
     else if(!keep) localStorage.removeItem("aanvi-username");
   }catch(e){}
 }
+function autoBackupSelected(){
+  try{ return localStorage.getItem("aanvi-auto-backup") !== "0"; }
+  catch(e){ return true; }
+}
+function setAutoBackupSelected(on){
+  try{ localStorage.setItem("aanvi-auto-backup", on ? "1" : "0"); }catch(e){}
+  const a = $("#oAutoBackup"), b = $("#pAutoBackup");
+  if(a) a.checked = on; if(b) b.checked = on;
+}
 function prefillUsername(){
   const saved = rememberedUsername();
   if(saved){ if(!$("#oUser").value) $("#oUser").value = saved;
@@ -4043,6 +4055,7 @@ async function onboardSubmit(){
       display_name:display, language:$("#oLang").value});
     $("#oPass").value = "";
     rememberUsername(r.profile.username, $("#oRemember").checked);
+    setAutoBackupSelected($("#oAutoBackup").checked);
     $("#pUser").value = r.profile.username;
     setOnboardChoice("profile"); hideOnboarding();
     if(creating){
@@ -4105,6 +4118,7 @@ async function auth(action){
       language:$("#pLang").value});
     $("#pPass").value = "";
     rememberUsername(r.profile.username, $("#pRemember").checked);
+    setAutoBackupSelected(autoBackupSelected());
     $("#oUser").value = r.profile.username;
     setOnboardChoice("profile"); hideOnboarding();
     await refreshProfile();
@@ -4156,11 +4170,16 @@ async function refreshBackup(){
   try{
     const r = await api("/api/backup", {action:"status"});
     const b = r.backup || {};
+    if(b.on && autoBackupSelected() && !b.last_backup_at && !b.pending && window.__profile){
+      /* Selected at profile creation: first save happens by itself. */
+      api("/api/backup", {action:"now"}).then(() => refreshBackup()).catch(() => {});
+    }
     out.innerHTML = (b.on
-      ? `<span class="tag ok">on</span> Encrypted backup is on.` +
-        (b.last_backup_at ? ` Last saved ${esc(new Date(b.last_backup_at * 1000).toLocaleString())}.` : " It saves after changes.")
-      : `<span class="tag warn">off</span> <b>Automatic backup is off.</b> On this free host, a redeploy or restart can erase profiles and everything in them.` +
-        `<details><summary>Operator setup, about 5 minutes</summary><p class="muted small">Create a free Turso database: aanvi-backup.</p><p class="muted small">In SnapDeploy environment set <span class="mono">AANVI_BACKUP_KEY</span>,</p><p class="muted small"><span class="mono">TURSO_DATABASE_URL</span> and <span class="mono">TURSO_AUTH_TOKEN</span>.</p><p class="muted small">Never paste those values in this app or in chat.</p><p class="muted small">Redeploy same container. Log in. Tap Back up now.</p><p class="muted small">Full guide: docs/BACKUP.md in the repo.</p></details>`)
+      ? `<span class="tag ok">on</span> <b>Automatic backup is on.</b> Selected for your profile.` +
+        (b.pending ? " Saving now." : b.last_backup_at ? ` Last saved ${esc(new Date(b.last_backup_at * 1000).toLocaleString())}.` : " First save runs by itself.") +
+        (b.redeploy_safe ? " Safe across redeploys." : " This host copy is not redeploy safe yet.")
+      : `<span class="tag warn">off</span> <b>Automatic backup is selected, host storage is not connected yet.</b> On this free host, a redeploy or restart can erase profiles and everything in them. One operator setup below, then it saves itself forever.` +
+        `<details><summary>Operator setup, about 5 minutes</summary><p class="muted small">Create a free Turso database: aanvi-backup.</p><p class="muted small">In SnapDeploy environment set <span class="mono">AANVI_BACKUP_KEY</span>,</p><p class="muted small"><span class="mono">TURSO_DATABASE_URL</span> and <span class="mono">TURSO_AUTH_TOKEN</span>.</p><p class="muted small">Never paste those values in this app or in chat.</p><p class="muted small">Redeploy same container. Log in. It saves itself.</p><p class="muted small">Full guide: docs/BACKUP.md in the repo.</p></details>`)
       + (stale ? `<br><b>Please download your data.</b> Keep that file somewhere safe.` : "");
   }catch(e){
     out.innerHTML = window.__profile
@@ -4168,10 +4187,11 @@ async function refreshBackup(){
       : "Log in first. Backup status shows here after login.";
   }
 }
-$("#backupNow").onclick = async () => { try{
-  const r = await api("/api/backup", {action:"now"});
-  show($("#backupOut"), r.result && r.result.ok ? "Saved. Encrypted backup is up to date." : "Backup is not set up on this host yet.");
-}catch(e){ fail($("#backupOut"), e); } };
+setAutoBackupSelected(autoBackupSelected());
+["oAutoBackup", "pAutoBackup"].forEach(id => {
+  const el = document.getElementById(id);
+  if(el) el.onchange = () => { setAutoBackupSelected(el.checked); refreshBackup(); };
+});
 refreshBackup();
 $("#shareAanvi").onclick = async () => {
   const data = {title:"Aanvi", text:"My personal assistant: tap and talk.",

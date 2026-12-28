@@ -954,7 +954,9 @@ def _handle_api(agent, path, data, ctx=None):
         action = _require(data, "action", str)
         manager = ctx.get("backup")
         if manager is None:
-            return {"backup": {"on": False,
+            return {"backup": {"on": False, "automatic": True,
+                    "selected": True, "setup_needed": True,
+                    "redeploy_safe": False,
                     "warning": ("Automatic backup is off. On a free "
                                 "host a redeploy or restart can erase "
                                 "profiles. The operator should set "
@@ -1615,6 +1617,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
     if backup is not None and data_dir:
         # Host lost its disk: bring profiles and data back first.
         backup.restore_if_empty()
+        # Automatic by default: existing data saves itself on startup,
+        # nobody has to tap Back up now after a restart.
+        backup.startup_backup(background=True)
     profiles = profiles if profiles is not None else ProfileStore(
         os.path.join(data_dir, "profiles.db") if data_dir else ":memory:")
     llm = llm if llm is not None else LocalLLM()
@@ -2008,7 +2013,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     backup.mark_dirty()
             elif path == "/api/auth" and data.get("action") in (
                     "register", "login") and isinstance(result, dict):
-                result["backup"] = {"on": False,
+                result["backup"] = {"on": False, "automatic": True,
+                    "selected": True, "setup_needed": True,
+                    "redeploy_safe": False,
                     "warning": ("Automatic backup is off on this "
                                 "host: a redeploy can erase this "
                                 "profile. Download your data and ask "

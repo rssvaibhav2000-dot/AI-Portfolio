@@ -324,8 +324,9 @@ Closing the app no longer wipes your day — guests included.
   - *Automatic backup*: on a host with no persistent disk, set three
     environment values and Aanvi saves one encrypted snapshot to free
     Turso after changes, then restores it on startup if the disk came
-    back empty. Profile creation and login save immediately, not
-    after a delay a redeploy could beat. Without this setup a free
+    back empty. Automatic backup is selected by default at profile
+    creation. It saves itself on creation, login, data changes and
+    startup, with no manual button. Without this setup a free
     host redeploy can erase profiles, and Aanvi warns about that in
     PROFILE instead of pretending otherwise. Ciphertext only leaves
     the server. Setup and honest

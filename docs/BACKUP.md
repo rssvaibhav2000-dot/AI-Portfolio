@@ -53,15 +53,18 @@ free account from the operator and no action from users.
    - `TURSO_DATABASE_URL` = the URL from step 3
    - `TURSO_AUTH_TOKEN` = the token from step 4
 7. Redeploy the same container. The link stays the same.
-8. Open Aanvi, log in, PROFILE, Automatic backup should say on.
-   Tap **Back up now** once. That first save proves the route.
+8. Open Aanvi and log in. Automatic backup is selected by default
+   and saves itself on profile creation, login, data changes and
+   startup. PROFILE shows the last saved time. No button to tap.
 
 After that it is automatic: profile creation and login save
-immediately, other changes trigger a short debounced save, and a
+immediately, other changes save automatically after one second,
+startup saves existing data by itself, and a
 restart with an empty disk restores profiles before login opens.
 
 **Before any redeploy:** check PROFILE, Automatic backup says on
-and tap **Back up now**. If it says off, a redeploy can erase every
+with a recent last saved time. If host storage is not connected
+yet, a redeploy can erase every
 profile on that host. A profile already lost that way, with no
 backup and no downloaded data file, cannot be recovered. Creating
 the same username again makes a new empty profile.
