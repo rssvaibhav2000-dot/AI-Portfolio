@@ -161,6 +161,13 @@ class ProfileStore:
                 CREATE TABLE IF NOT EXISTS sessions(
                     token_hash TEXT PRIMARY KEY,
                     username TEXT NOT NULL, expires REAL NOT NULL);
+                CREATE TABLE IF NOT EXISTS near_invites(
+                    code_hash TEXT PRIMARY KEY,
+                    owner TEXT NOT NULL, partner_name TEXT NOT NULL,
+                    expires REAL NOT NULL, accepted_by TEXT);
+                CREATE TABLE IF NOT EXISTS near_members(
+                    member TEXT PRIMARY KEY, owner TEXT NOT NULL,
+                    partner_name TEXT NOT NULL);
             """)
             self.db.commit()
 
@@ -255,6 +262,103 @@ class ProfileStore:
                 (username,)).fetchone()
             return self._public(row)
 
+    # -- NEAR partner invites -------------------------------------
+    # One Aanvi address, two profiles, one shared NEAR space (the
+    # inviter's). Codes are single-use, expire in 7 days, and only
+    # their hash is stored; joining is the partner's explicit tap.
+    def create_near_invite(self, owner, partner_name):
+        partner_name = str(partner_name or "").strip()[:80]
+        if not partner_name:
+            raise ValueError("who is this invite for? add their name")
+        if self.near_owner_for(owner):
+            raise ValueError(
+                "you already joined someone's NEAR; they create invites")
+        code = secrets.token_urlsafe(24)
+        expires = time.time() + 7 * 24 * 3600
+        with self._lock:
+            self.db.execute(
+                "INSERT INTO near_invites VALUES(?,?,?,?,NULL)",
+                (hashlib.sha256(code.encode()).hexdigest(), owner,
+                 partner_name, expires))
+            self.db.commit()
+        return {"code": code, "partner_name": partner_name,
+                "expires_at": expires}
+
+    def accept_near_invite(self, code, member):
+        if not isinstance(code, str) or not code.strip():
+            raise ValueError("invite link is missing its code")
+        code_hash = hashlib.sha256(code.strip().encode()).hexdigest()
+        with self._lock:
+            row = self.db.execute(
+                "SELECT * FROM near_invites WHERE code_hash = ?",
+                (code_hash,)).fetchone()
+            if row is None or row["accepted_by"]:
+                raise ValueError(
+                    "this invite was already used or is not valid; "
+                    "ask for a fresh link")
+            if row["expires"] <= time.time():
+                raise ValueError(
+                    "this invite expired; ask for a fresh link")
+            if row["owner"] == member:
+                raise ValueError("this is your own invite link")
+            if self.near_owner_for(member):
+                raise ValueError("you already joined a NEAR space")
+            self.db.execute(
+                "UPDATE near_invites SET accepted_by = ? "
+                "WHERE code_hash = ?", (member, code_hash))
+            self.db.execute(
+                "INSERT INTO near_members VALUES(?,?,?)",
+                (member, row["owner"], row["partner_name"]))
+            self.db.commit()
+            return {"owner": row["owner"],
+                    "partner_name": row["partner_name"]}
+
+    def near_owner_for(self, member):
+        with self._lock:
+            row = self.db.execute(
+                "SELECT owner FROM near_members WHERE member = ?",
+                (member,)).fetchone()
+            return row["owner"] if row else None
+
+    def near_links(self, username):
+        """Who shares NEAR with this profile (never returns codes)."""
+        with self._lock:
+            members = [dict(r) for r in self.db.execute(
+                "SELECT member, partner_name FROM near_members "
+                "WHERE owner = ?", (username,))]
+            pending = [{"partner_name": r["partner_name"],
+                        "expires_at": r["expires"]}
+                       for r in self.db.execute(
+                           "SELECT partner_name, expires FROM "
+                           "near_invites WHERE owner = ? AND "
+                           "accepted_by IS NULL AND expires > ?",
+                           (username, time.time()))]
+            joined = self.db.execute(
+                "SELECT owner, partner_name FROM near_members "
+                "WHERE member = ?", (username,)).fetchone()
+        return {"members": members, "pending": pending,
+                "joined": dict(joined) if joined else None}
+
+    def revoke_near(self, username, member=None):
+        """Owner removes a member / cancels pending; member leaves."""
+        with self._lock:
+            if member:  # owner removing their partner
+                cur = self.db.execute(
+                    "DELETE FROM near_members WHERE owner = ? "
+                    "AND member = ?", (username, member))
+                self.db.execute(
+                    "DELETE FROM near_invites WHERE owner = ? "
+                    "AND accepted_by IS NULL", (username,))
+            else:  # member leaving, or owner cancelling pending
+                cur = self.db.execute(
+                    "DELETE FROM near_members WHERE member = ?",
+                    (username,))
+                self.db.execute(
+                    "DELETE FROM near_invites WHERE owner = ? "
+                    "AND accepted_by IS NULL", (username,))
+            self.db.commit()
+            return {"revoked": cur.rowcount > 0}
+
 
 # ----------------------------------------------------------------- sync
 
@@ -283,6 +387,8 @@ def export_bundle(agent, profile=None):
                  "games": [dict(g) for g in agent.near.games],
                  "prompt_answers": [dict(a) for a in
                                     agent.near.prompt_answers],
+                 "watch": (dict(agent.near.watch.state)
+                           if agent.near.watch.state else None),
                  "checks": [dict(c) for c in
                             getattr(agent, "checks", [])],
                  "skills": [dict(k) for k in
@@ -405,6 +511,15 @@ def import_bundle(agent, bundle):
                 agent.near._next_id += 1
                 existing.append(entry)
                 counts["near"] += 1
+    if isinstance(near.get("watch"), dict) \
+            and not agent.near.watch.state:
+        from aanvi.watch import WatchRoom as _WatchRoom
+        room = dict(near["watch"])
+        if room.get("status") == "playing":
+            room["status"] = "paused"
+        room["countdown_ends_at"] = None
+        agent.near.watch = _WatchRoom(room)
+        counts["near"] += 1
     known_checks = {c.get("url") for c in agent.checks}
     for check in near.get("checks") or []:
         if isinstance(check, dict) and check.get("url") \

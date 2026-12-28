@@ -111,8 +111,12 @@ cost: API billing is separate from ChatGPT Plus / Claude Pro /
 Gemini Advanced; small models are fractions of a cent per ask
 (Dec 2026 rates in the UI), Gemini/Groq/OpenRouter have free
 routes, and local Ollama stays free and private.
-**STUDY** is student / research / professor mode: assignments
-broken into steps, self-prep plans, spaced-repetition flashcards,
+**STUDY** is student / research / professor mode: upload
+PDF/DOCX/PPTX/TXT/Markdown material for a dated finish-early plan,
+interactive quizzes and timed question papers built only from that
+material (weak sections named for repair), plus language-learning
+progress beside your study. Assignments broken into steps,
+self-prep plans, spaced-repetition flashcards,
 citation formatting (APA/MLA/Chicago/Harvard) with a source log
 that never invents details, lesson plans and rubrics, and
 a streamlined planner (week agenda, quiz mode from flashcards,
@@ -187,13 +191,22 @@ Closing the app no longer wipes your day — guests included.
   approve or reject them (`approve 1`) — recorded, never executed.
 - **NEAR** (`aanvi/features.py`) — long-distance together, consent-
   gated: plan dates with both cities' times + countdown (and a
-  reminder), watch-together film queue with votes and tonight's
+  reminder), watch together (YouTube plays inside NEAR,
+  play/pause/seek kept in sync for both; Netflix/Prime/Hotstar
+  and other OTT block embedding, so Aanvi syncs those by shared
+  countdown + room clock while each person uses their own app —
+  never a shared password), film queue with votes and tonight's
   pick, daily prompt both answer, would-you-rather, word chain,
-  and create-your-own quiz games with scores. Same Aanvi
-  address/profile on both phones, or move the data file; no
+  and create-your-own quiz games with scores. Invite your partner
+  with a link (single-use, 7 days): they make their own profile,
+  tap Join, and both share this NEAR on this Aanvi address; no
   location or surveillance. WORLDLENS glossary lookup plus your own saved
-  words, BUYWISE delivered-total and per-unit offer ranking with
-  savings vs the worst offer, OVERLAY cards you can copy.
+  words, BUYWISE live product search (text what you want to buy;
+  she searches shops, returns their links and prices, and ranks by
+  delivered total — price plus stated delivery — with savings vs
+  the worst; prices are from search snippets, check before paying,
+  she never buys) plus manual delivered-total/per-unit ranking,
+  OVERLAY cards you can copy.
 - **Integrations** (`integrations.py`, PROFILE tab) — truly-useful layer,
   all free and local:
   - *Local LLM (optional)*: **Ask local LLM** in AANVI talks to Ollama
@@ -224,7 +237,7 @@ Closing the app no longer wipes your day — guests included.
 | FINTRACE PDF/CSV upload, anomalies/duplicates/Benford/entities/evidence | real, local; text-layer PDFs only, no OCR |
 | Due payments (Gmail scan + user-told) | real dashboard; approve prepares bank handoff only — no bank linking, no money moved, no full IBAN stored |
 | AANVI router/tasks/lists/approval ledger/negotiation flags/language | real, local, rule-based |
-| NEAR consent sharing, BUYWISE ranking, WORLDLENS glossary, OVERLAY cards | real local features, small scope |
+| NEAR consent sharing, BUYWISE live shop search + ranking, WORLDLENS glossary, OVERLAY cards | real; BUYWISE prices from search snippets, delivery only when stated, never buys |
 | Personal warm learning (name/tone/length/interests, greeting, chat) | real, local, transparent + erasable |
 | Emotional voice | real, browser voices + feeling-based pace/pitch/pauses |
 | Offline PWA + queued sync, multi-device guides | real; installable, shell cached, API never cached |
@@ -235,7 +248,7 @@ Closing the app no longer wipes your day — guests included.
 | App connectors (APPS tab) | real, read-only; your own keys/sign-in, stored locally |
 | Talk-first home, daily brief, timed reminders + snooze | real; nudges while app open, no push bundled |
 | Browser panel | real iframe browser; some sites refuse framing (use Open outside) |
-| NEAR long-distance (dates/films/games/prompt) | real, consent-gated; same server/profile or data file to share |
+| NEAR long-distance (dates/films/games/prompt) | real, consent-gated; partner invite link joins two profiles to one NEAR; YouTube watch-together embedded + synced, OTT synced by countdown/room clock only (embedding blocked by those services) |
 | Auto-expand GROW | real proposals + sandbox dry-run + approval install; declarative skills only, no self-run code |
 | Brain connectors (Claude/ChatGPT/Gemini/Groq/OpenRouter) | real, your own key stored locally; API cost separate from subscriptions |
 | STUDY mode + background PPT/DOC prep | real; template offline, brain-enhanced with a key; no invented citations |

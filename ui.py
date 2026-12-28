@@ -217,6 +217,15 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .talk-hero{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
 .talk-hero .orb{width:92px;height:92px}
 .big-talk{font-size:19px;padding:16px 28px;border-radius:999px;font-weight:800}
+/* talk strip on every module: same voice, right where you are */
+.module-talk{margin-bottom:16px;padding:14px 18px}
+.module-talk .row{margin-top:0;align-items:center}
+.module-talk input{flex:1;min-width:180px}
+.module-talk .talk-out{margin-top:10px}
+.module-talk .talk-out:empty{display:none}
+.module-talk .heard{opacity:.75;font-style:italic;margin:0 0 6px}
+.watch-frame{width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:18px;background:#000}
+.watch-clock{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
 .browser-frame{width:100%;height:62vh;min-height:380px;border:1px solid var(--line);
  border-radius:18px;background:#fff}
 .browser-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -357,7 +366,7 @@ const MODULES = [
  {id:"worldlens", name:"WORLDLENS", tag:"understand foreign words",
   blurb:"Type words you don't know and get plain meanings back."},
  {id:"buywise", name:"BUYWISE", tag:"compare true prices",
-  blurb:"See what you really pay, delivery included — not just the sticker price."},
+  blurb:"Type what you want to buy — Aanvi searches shops, lines up their links and prices, and ranks by what you really pay, delivery included. Or compare offers you already have."},
  {id:"overlay", name:"OVERLAY", tag:"simple cards, at a glance",
   blurb:"One clear card with only what matters right now. Nothing else competing for attention."},
  {id:"apps", name:"APPS", tag:"connect your other apps",
@@ -365,7 +374,7 @@ const MODULES = [
  {id:"learn", name:"LEARN", tag:"any language, talk and learn",
   blurb:"Basic to expert (A1–C2), taught by talking: listen, repeat, answer out loud, get corrected gently. Built-in phrase packs for major languages; connect a brain and she teaches any language richly."},
  {id:"study", name:"STUDY", tag:"student · research · professor",
-  blurb:"Assignments broken into steps, flashcards that come back when you need them, citations formatted honestly, presentations and docs prepared in the background. She helps you learn — she never writes work to submit as your own or invents a source."},
+  blurb:"Upload your material for a finish-early plan, quizzes and question papers, plus assignments, flashcards, honest citations and language progress. She helps you learn — she never writes work to submit as your own or invents a source."},
  {id:"grow", name:"GROW", tag:"she grows with you",
   blurb:"Missing a feature? Ask for it. Aanvi drafts a proposal, sandbox-tests it without touching your data, and installs nothing until you review and approve. Installed skills are safe recipes, never code she wrote and runs alone."},
  {id:"profile", name:"PROFILE", tag:"your account",
@@ -425,6 +434,26 @@ function fail(el, e){
 }
 
 /* ---------- tabs / toggles ---------- */
+/* Every one of the 14 modules has the talking feature, right on its
+   own screen: tap Talk, speak, she does it here and speaks back.
+   The example under each button is a phrase that really routes to
+   that module (covered by tests/test_module_talk.py). */
+const TALK_HINTS = {
+  today:"daily brief",
+  aanvi:"what can you do?",
+  browser:"search web for Berlin trains",
+  glance:"recall passport",
+  near:"daily prompt",
+  fintrace:"check amounts 10, 10, 5000",
+  worldlens:"translate Bahnhof Ausgang",
+  buywise:"compare prices: Shop A 100 + 5 shipping, Shop B 90 + 20 shipping",
+  overlay:"show overlay",
+  apps:"which apps are connected",
+  learn:"teach me German",
+  study:"quiz me",
+  grow:"I wish you could track water glasses",
+  profile:"my profile",
+};
 const tabs = $("#tabs"), panels = $("#panels");
 MODULES.forEach(m => {
   const b = document.createElement("button");
@@ -440,7 +469,18 @@ MODULES.forEach(m => {
   s.className = "panel"; s.id = "panel-" + m.id;
   s.setAttribute("role", "tabpanel");
   s.setAttribute("aria-labelledby", "tab-" + m.id);
-  s.innerHTML = `<div class="hero"><h2>${m.name} <span class="muted" style="font-size:15px">· ${m.tag}</span></h2><p>${m.blurb}</p></div><div id="body-${m.id}"></div>
+  s.innerHTML = `<div class="hero"><h2>${m.name} <span class="muted" style="font-size:15px">· ${m.tag}</span></h2><p>${m.blurb}</p></div>
+  <div class="card module-talk" data-talk-module="${m.id}">
+   <div class="row"><button class="primary" data-talk="${m.id}"
+     aria-label="Talk in ${m.name}">🎙 Talk in ${m.name}</button>
+    <input data-talk-input="${m.id}" aria-label="Or type to ${m.name}"
+     placeholder="Or type here — try: ${esc(TALK_HINTS[m.id] || "")}">
+    <button data-talk-ask="${m.id}">Ask</button></div>
+   <p class="muted small" style="margin:8px 0 0">Tap Talk and just speak — try
+    “${esc(TALK_HINTS[m.id] || "")}”. She does it here and speaks back.
+    Listening only starts when you tap; nothing is always-on.</p>
+   <div class="out talk-out" id="talk-out-${m.id}" aria-live="polite"></div>
+  </div><div id="body-${m.id}"></div>
   <div class="card history-card"><h3>🕘 ${m.name} history <span>everything done here — asked through Aanvi, or done on this screen</span></h3>
   <div class="out" id="history-${m.id}"><p class="muted">Nothing yet. Ask Aanvi, or use this screen — it will show up here.</p></div>
   <div class="row"><button class="mini" data-history-clear="${m.id}">Clear ${m.name} history</button></div></div>`;
@@ -1185,6 +1225,104 @@ $("#liveStart").onclick = () => {
 };
 $("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep everything safe here.");
 
+/* ---------- talking in every module ----------
+   Same Aanvi, same routing, same history — from any of the 14
+   screens, without switching to the AANVI tab. Tap-to-talk only:
+   the microphone opens on your tap and closes after one turn. */
+let moduleRec = null;
+function speakModule(text, voice){
+  if(!("speechSynthesis" in window)) return;
+  if($("#liveSpeak") && !$("#liveSpeak").checked) return;
+  const lang = (window.__profile && window.__profile.language) || "en";
+  const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
+  const sentences = String(text).slice(0, 900)
+    .match(/[^.!?…]+[.!?…]*/g) || [String(text)];
+  speechSynthesis.cancel();
+  sentences.forEach(sentence => {
+    const u = new SpeechSynthesisUtterance(sentence.trim());
+    u.lang = lang; u.rate = v.rate; u.pitch = v.pitch;
+    const chosen = warmVoice(lang); if(chosen) u.voice = chosen;
+    speechSynthesis.speak(u);
+  });
+}
+async function moduleTalkRun(id, text){
+  const out = $("#talk-out-" + id);
+  const said = String(text || "").trim();
+  if(!said){ show(out, "Say or type something first — the example above works."); return; }
+  show(out, `<p class="heard">You: ${esc(said)}</p><p>Aanvi is doing it…</p>`);
+  try{
+    const r = await api("/api/aanvi", {text:said});
+    if(r.state) renderState(r.state);
+    if(r.result.browser) openBrowser(r.result.browser.url);
+    show(out, `<p class="heard">You: ${esc(said)}</p>` + humanResult(r.result));
+    loadHistory(); netStatus();
+    refreshToday().catch(() => {}); refreshPersona().catch(() => {});
+    speakModule(r.result.spoken || r.result.reply
+      || (r.result.results || []).map(m => m.text).join(". ")
+      || (r.result.stored ? "Saved. I'll remember that."
+        : r.result.task ? "Done: " + r.result.task.text
+        : r.result.today ? (r.result.today.greeting || "Here is your day.")
+        : "Done."), r.result.voice);
+  }catch(e){ fail(out, e); }
+}
+function moduleTalk(id, btn){
+  const out = $("#talk-out-" + id);
+  const input = document.querySelector(`[data-talk-input="${id}"]`);
+  if(moduleRec){ try{ moduleRec.stop(); }catch(e){} moduleRec = null; }
+  if(live.on) stopLive();
+  if(!SR){
+    show(out, "Listening isn't available in this browser — type above " +
+      "and tap Ask; she still answers here and speaks back.");
+    if(input) input.focus();
+    return;
+  }
+  const rec = new SR(); moduleRec = rec;
+  rec.lang = (window.__profile && window.__profile.language) || "en";
+  rec.interimResults = true; rec.continuous = false;
+  const label = btn.textContent;
+  btn.textContent = "● Listening… tap to stop";
+  show(out, "<p class=\"heard\">Listening… speak naturally.</p>");
+  let finalText = "";
+  rec.onresult = e => {
+    let interim = "";
+    for(const res of e.results){
+      if(res.isFinal) finalText += res[0].transcript;
+      else interim += res[0].transcript;
+    }
+    if(interim) show(out, `<p class="heard">You: ${esc(interim)}…</p>`);
+    if(finalText.trim()){
+      const said = finalText.trim();
+      if(input) input.value = said;
+      moduleTalkRun(id, said);
+    }
+  };
+  rec.onerror = e => {
+    if(e.error === "not-allowed" || e.error === "service-not-allowed")
+      show(out, "I need microphone permission to listen — allow it, " +
+        "then tap Talk again. Typing above works either way.");
+    else if(e.error === "no-speech")
+      show(out, "I didn't hear anything — tap Talk and try again, " +
+        "or type above.");
+  };
+  rec.onend = () => { btn.textContent = label; if(moduleRec === rec) moduleRec = null; };
+  try{ rec.start(); }catch(e){ btn.textContent = label; }
+}
+document.addEventListener("click", e => {
+  const talk = e.target.closest("[data-talk]");
+  if(talk){ moduleTalk(talk.dataset.talk, talk); return; }
+  const ask = e.target.closest("[data-talk-ask]");
+  if(ask){
+    const input = document.querySelector(
+      `[data-talk-input="${ask.dataset.talkAsk}"]`);
+    moduleTalkRun(ask.dataset.talkAsk, input ? input.value : "");
+  }
+});
+document.addEventListener("keydown", e => {
+  const input = e.target.closest && e.target.closest("[data-talk-input]");
+  if(input && e.key === "Enter")
+    moduleTalkRun(input.dataset.talkInput, input.value);
+});
+
 /* ---------- BROWSER: the web inside Aanvi + background checks ---------- */
 $("#body-browser").innerHTML = `
 <div class="card" style="margin-bottom:16px"><h3>Browser <span>type a site, or just talk: “open …”, “search web for …”</span></h3>
@@ -1404,7 +1542,13 @@ $("#body-near").innerHTML = `
 <div class="card" style="margin-bottom:16px"><h3>💞 Near, from far <span>dates, films, games and a daily prompt — consent first, always</span></h3>
  <div class="row" style="margin-top:0"><input id="nPerson" aria-label="Person" value="Partner" style="max-width:220px">
  <label class="switch"><input type="checkbox" id="nConsent"><span class="track"></span> they said yes to sharing</label></div>
- <p class="muted small">Nothing is shared until they say yes — try planning before that and Aanvi refuses. Two phones see the same NEAR when they use the same Aanvi address/profile, or move the data file (PROFILE). No location, no surveillance, ever.</p>
+ <p class="muted small">Nothing is shared until they say yes — try planning before that and Aanvi refuses. Invite your partner with a link: they open it, make their own profile, tap Join, and you both see this same NEAR. No location, no surveillance, ever.</p>
+ <div class="out" id="nJoin" hidden></div>
+ <div class="row"><button class="primary" id="nInvite">💌 Invite my partner</button>
+ <button id="nInviteCopy" hidden>Copy link</button>
+ <button id="nInviteShare" hidden>Share…</button></div>
+ <input id="nInviteLink" readonly hidden aria-label="Partner invite link">
+ <div class="out" id="nLinks"></div>
  <div class="out" id="nMsg" role="status" aria-live="polite"></div></div>
 <div class="grid">
  <div class="card"><h3>🗓 Plan a date <span>both cities, one time</span></h3>
@@ -1419,14 +1563,28 @@ $("#body-near").innerHTML = `
   <input id="dOffset" aria-label="Hours ahead of you" type="number" step="0.25" placeholder="hrs ahead" style="max-width:110px"></div>
   <div class="row"><button class="primary" id="dPlan">Plan our date</button></div>
   <h3 style="margin-top:14px">Coming up together</h3><div class="out" id="dList"></div></div>
- <div class="card"><h3>🎬 Watch together <span>queue, vote, press play together</span></h3>
-  <label>Film</label><input id="mTitle" placeholder="Film you both want">
-  <label>Watch link (optional, your own account)</label><input id="mLink" placeholder="https://…">
-  <div class="row"><button class="primary" id="mAdd">Add to our queue</button>
-  <button id="mPick">Pick tonight's film</button></div>
+ <div class="card"><h3>🎬 Watch together <span>same screen, same moment</span></h3>
+  <label>Title</label><input id="mTitle" placeholder="Film or video you both want">
+  <label>YouTube / Netflix / Prime / Hotstar… link</label><input id="mLink" placeholder="Paste the watch link">
+  <div class="row"><button class="primary" id="wStart">▶ Watch together now</button>
+  <button id="mAdd">Add to queue</button>
+  <button id="mPick">Pick tonight's</button></div>
+  <div class="out" id="wRoom" role="status" aria-live="polite"></div>
+  <div id="wPlayerWrap"></div>
+  <div class="row" id="wControls" hidden>
+   <button class="primary" id="wCountdown">⏱ Countdown — play on zero</button>
+   <button id="wPlay">Play together</button>
+   <button id="wPause">Pause together</button>
+   <button id="wResync">↺ Jump to room time</button>
+   <button id="wOpen">Open in my own app</button>
+   <button id="wEnd">End</button></div>
+  <div class="row" id="wCheckRow" hidden>
+   <input id="wCheckAt" aria-label="Your timestamp, minutes colon seconds" placeholder="I'm at 12:34" style="max-width:150px">
+   <button id="wCheck">Check in</button>
+   <span class="muted small" id="wDrift"></span></div>
   <div class="out" id="mOut"></div>
   <h3 style="margin-top:14px">Our queue</h3><div class="out" id="mList"></div>
-  <p class="muted small">Sync trick that always works: open the film on both sides, count down together on call, press play on zero. Streaming sites may refuse the in-app browser — use Open outside with your own login. Aanvi never shares accounts or passwords.</p></div>
+  <p class="muted small">YouTube plays right here in NEAR and Aanvi keeps both sides in step. Netflix, Prime, Hotstar and other OTT apps block playing inside other apps — nobody can legally embed or control them — so for those, both open your own app and Aanvi runs the countdown and room clock: press play on zero, pause together, check in with your timestamp if you drift. Your own accounts always; never share a password.</p></div>
  <div class="card"><h3>💬 Daily prompt <span>one question, both answer</span></h3>
   <div class="out" id="pPrompt"></div>
   <label>Your answer</label><input id="pAnswer" placeholder="Honestly…">
@@ -1458,6 +1616,7 @@ const nPerson = () => $("#nPerson").value.trim() || "Partner";
 function nearMsg(html){ show($("#nMsg"), html); }
 function renderNear(near){
   if(!near) return; nearState = near;
+  if(near.watch !== undefined) renderWatch(near.watch);
   const consent = near.consent[nPerson()];
   $("#nConsent").checked = !!consent;
   $("#pPrompt").innerHTML = "<b>" + esc(near.prompt_today) + "</b>";
@@ -1492,13 +1651,149 @@ function renderNear(near){
     renderNear((await api("/api/near", {action:"movie_vote", id:Number(b.dataset.movieVote)})).near));
   document.querySelectorAll("[data-movie-watched]").forEach(b => b.onclick = async () =>
     renderNear((await api("/api/near", {action:"movie_watched", id:Number(b.dataset.movieWatched)})).near));
-  document.querySelectorAll("[data-movie-open]").forEach(b => b.onclick = () => openBrowser(b.dataset.movieOpen));
+  document.querySelectorAll("[data-movie-open]").forEach(b => b.onclick = () => startWatch("", b.dataset.movieOpen));
   document.querySelectorAll("[data-game-play]").forEach(b => b.onclick = () =>
     playGame(near.games.find(g => g.id === Number(b.dataset.gamePlay))));
 }
+
+/* ---------- NEAR watch room: YouTube inside, OTT by clock ---------- */
+let watchRoom = null, watchSeq = -1, ytPlayer = null, ytReady = false,
+    ytVideoId = null, watchApplying = false;
+const fmtClock = sec => { sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), x = sec%60;
+  return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" +
+         String(x).padStart(2,"0"); };
+const parseClock = v => { const parts = String(v||"").trim().split(":")
+  .map(Number); if(parts.some(isNaN) || !parts.length) return null;
+  return parts.reduce((a,b) => a*60 + b, 0); };
+function loadYouTubeApi(){
+  if(window.YT && window.YT.Player){ ytReady = true; return; }
+  if(document.querySelector("#ytApi")) return;
+  const tag = document.createElement("script");
+  tag.id = "ytApi"; tag.src = "https://www.youtube.com/iframe_api";
+  document.head.appendChild(tag);
+  window.onYouTubeIframeAPIReady = () => { ytReady = true;
+    if(watchRoom) renderWatch(watchRoom, true); };
+}
+function ytSeekPlay(room){
+  if(!ytPlayer || !ytPlayer.seekTo) return;
+  watchApplying = true;
+  const target = room.room_position_seconds || 0;
+  const mine = ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime() : 0;
+  if(Math.abs(mine - target) > 2) ytPlayer.seekTo(target, true);
+  if(room.status === "playing") ytPlayer.playVideo();
+  else if(ytPlayer.pauseVideo) ytPlayer.pauseVideo();
+  setTimeout(() => { watchApplying = false; }, 800);
+}
+function renderWatch(room, force){
+  watchRoom = room;
+  const box = $("#wRoom"), wrap = $("#wPlayerWrap");
+  if(!box) return;
+  $("#wControls").hidden = !room;
+  $("#wCheckRow").hidden = !room || room.embeddable;
+  if(!room){ box.innerHTML = "Paste a YouTube link and it plays " +
+    "here, together. OTT link? Aanvi syncs you by countdown + clock.";
+    wrap.innerHTML = ""; ytPlayer = null; ytVideoId = null; return; }
+  const left = room.countdown_seconds_left;
+  box.innerHTML = `<b>${esc(room.title)}</b> · ${esc(room.provider)} · ` +
+    `${esc(room.status)} · <span class="watch-clock" id="wClock">` +
+    `${fmtClock(room.room_position_seconds)}</span>` +
+    (left !== null && left !== undefined && left > 0
+      ? ` <span class="tag ok">play in ${Math.ceil(left)}…</span>` : "") +
+    `<br><span class="muted small">${esc(room.note)}</span>` +
+    (room.checkins && room.checkins.length
+      ? `<br><span class="muted small">Last check-in: ` +
+        `${esc(room.checkins[room.checkins.length-1].person)} at ` +
+        `${fmtClock(room.checkins[room.checkins.length-1].position_seconds)}` +
+        ` (room ${fmtClock(room.checkins[room.checkins.length-1].room_seconds)})</span>`
+      : "");
+  if(room.embeddable && room.video_id){
+    loadYouTubeApi();
+    if(ytVideoId !== room.video_id){
+      ytVideoId = room.video_id; ytPlayer = null;
+      wrap.innerHTML = `<div id="ytPlayer" class="watch-frame"></div>`;
+      const make = () => { if(!(window.YT && window.YT.Player))
+          return setTimeout(make, 300);
+        ytPlayer = new YT.Player("ytPlayer", {videoId: room.video_id,
+          host: "https://www.youtube-nocookie.com",
+          playerVars: {rel: 0, playsinline: 1,
+                       start: Math.floor(room.start_seconds || 0)},
+          events: {onReady: () => ytSeekPlay(watchRoom),
+            onStateChange: e => { if(watchApplying || !watchRoom) return;
+              if(e.data === YT.PlayerState.PLAYING &&
+                 watchRoom.status !== "playing")
+                watchControl("play", ytPlayer.getCurrentTime());
+              if(e.data === YT.PlayerState.PAUSED &&
+                 watchRoom.status === "playing")
+                watchControl("pause", ytPlayer.getCurrentTime()); }}});
+      };
+      make();
+    } else if(force || room.seq !== watchSeq) ytSeekPlay(room);
+  } else if(wrap.innerHTML){ wrap.innerHTML = ""; ytPlayer = null;
+    ytVideoId = null; }
+  watchSeq = room.seq;
+}
+async function startWatch(title, link){
+  const r = await nearDo({action:"watch_start", person:nPerson(),
+    title:title || $("#mTitle").value, link:link || $("#mLink").value});
+  if(r && r.watch) nearMsg("🎬 Watch room open: <b>" +
+    esc(r.watch.provider) + "</b>. Both sides see this same room — " +
+    "hit Countdown when you're both ready.");
+}
+async function watchControl(control, position){
+  const body = {action:"watch_control", person:nPerson(), control};
+  if(position !== undefined && position !== null)
+    body.position_seconds = position;
+  const r = await nearDo(body);
+  if(r && r.watch) renderWatch(r.watch, true);
+  return r;
+}
+$("#wStart").onclick = () => startWatch();
+$("#wCountdown").onclick = () => watchControl("countdown");
+$("#wPlay").onclick = () => watchControl("play",
+  ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime()
+  : (watchRoom ? watchRoom.room_position_seconds : 0));
+$("#wPause").onclick = () => watchControl("pause",
+  ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime()
+  : undefined);
+$("#wResync").onclick = () => { if(watchRoom) renderWatch(watchRoom, true);
+  nearMsg("↺ Room time is <b>" +
+    fmtClock(watchRoom ? watchRoom.room_position_seconds : 0) +
+    "</b> — jump your player there."); };
+$("#wOpen").onclick = () => { if(watchRoom)
+  window.open(watchRoom.link, "_blank", "noopener"); };
+$("#wEnd").onclick = () => watchControl("end");
+$("#wCheck").onclick = async () => {
+  const at = parseClock($("#wCheckAt").value);
+  if(at === null){ $("#wDrift").textContent = "Type it like 12:34"; return; }
+  const r = await watchControl("checkin", at);
+  if(r && r.watch){ const drift = at - r.watch.room_position_seconds;
+    $("#wDrift").textContent = Math.abs(drift) < 3
+      ? "✓ In step with the room."
+      : "You are " + fmtClock(Math.abs(drift)) +
+        (drift > 0 ? " ahead — pause a moment." : " behind — skip ahead."); }
+};
+/* Both phones poll the room clock; a new seq means follow it. */
+setInterval(async () => {
+  if(document.hidden || !$("#panel-near") ||
+     !$("#panel-near").classList.contains("active")) return;
+  try{ const r = await api("/api/near", {action:"watch_state"});
+    if(r.watch && r.watch.seq !== watchSeq) renderWatch(r.watch);
+    else if(r.watch){ watchRoom = r.watch;
+      const clock = $("#wClock");
+      if(clock) clock.textContent = fmtClock(r.watch.room_position_seconds);
+      if(r.watch.countdown_seconds_left > 0 &&
+         r.watch.countdown_seconds_left <= 0.6)
+        watchControl("play", r.watch.position_seconds);
+    }
+  }catch(e){}
+}, 2000);
+
 async function nearTimeline(){
   const r = await api("/api/near", {action:"state"});
   renderNear(r.near);
+  if(typeof renderNearLinks === "function") renderNearLinks(r.links);
+  if(typeof showNearJoin === "function") showNearJoin();
   if(r.wyr) $("#wyrOut").innerHTML = "Would you rather: <b>" + esc(r.wyr[0]) +
     "</b> — or <b>" + esc(r.wyr[1]) + "</b>?";
   if(r.idea && !$("#dIdeaOut").textContent) $("#dIdeaOut").textContent = r.idea;
@@ -1519,6 +1814,79 @@ $("#nConsent").onchange = async e => {
                            : "Consent off. Sharing is paused.");
   nearTimeline();
 };
+/* partner invite: create link, copy/share; partner joins explicitly */
+let nearInviteUrl = "";
+function renderNearLinks(links){
+  if(!links) return;
+  const bits = [];
+  if(links.joined) bits.push(`💞 You joined <b>${esc(links.joined.owner)}</b>'s NEAR as ${esc(links.joined.partner_name)}. <button class="mini" id="nLeave">Leave</button>`);
+  (links.members || []).forEach(m => bits.push(
+    `💞 <b>${esc(m.partner_name)}</b> (${esc(m.member)}) shares this NEAR with you. <button class="mini" data-near-revoke="${esc(m.member)}">Remove</button>`));
+  (links.pending || []).forEach(p => bits.push(
+    `<span class="muted small">Invite for ${esc(p.partner_name)} is waiting — it works once, for 7 days.</span> <button class="mini" id="nInviteCancel">Cancel invite</button>`));
+  $("#nLinks").innerHTML = bits.join("<br>");
+  document.querySelectorAll("[data-near-revoke]").forEach(b => b.onclick = async () => {
+    const r = await api("/api/near", {action:"invite_revoke", member:b.dataset.nearRevoke});
+    renderNearLinks(r.links); renderNear(r.near);
+    nearMsg("Removed. Sharing with them is off."); });
+  const leave = $("#nLeave"), cancel = $("#nInviteCancel");
+  if(leave) leave.onclick = async () => {
+    const r = await api("/api/near", {action:"invite_revoke"});
+    renderNearLinks(r.links); nearTimeline();
+    nearMsg("You left that NEAR space."); };
+  if(cancel) cancel.onclick = async () => {
+    const r = await api("/api/near", {action:"invite_revoke"});
+    renderNearLinks(r.links); nearMsg("Invite cancelled."); };
+}
+$("#nInvite").onclick = async () => {
+  try{
+    const r = await api("/api/near", {action:"invite_create", person:nPerson()});
+    nearInviteUrl = location.origin + "/?near_invite=" +
+      encodeURIComponent(r.invite.code) + "#near";
+    const box = $("#nInviteLink");
+    box.value = nearInviteUrl; box.hidden = false;
+    $("#nInviteCopy").hidden = false;
+    $("#nInviteShare").hidden = !navigator.share;
+    renderNearLinks(r.links);
+    nearMsg(`Send this link to ${esc(r.invite.partner_name)} — WhatsApp, anything. They make their profile, tap Join, and this NEAR is yours together. Works once, for 7 days.`);
+  }catch(e){ nearMsg('<span class="err">' + esc(e.message) + "</span>"); }
+};
+$("#nInviteCopy").onclick = async () => {
+  try{ await navigator.clipboard.writeText(nearInviteUrl);
+    nearMsg("Link copied 💌"); }
+  catch(e){ $("#nInviteLink").select(); nearMsg("Copy the link above."); }
+};
+$("#nInviteShare").onclick = () => navigator.share({
+  title:"Join my NEAR on Aanvi",
+  text:"I made us a NEAR space on Aanvi — dates, films, games, just us. Open this, make your profile, tap Join:",
+  url:nearInviteUrl}).catch(() => {});
+function nearInviteFromUrl(){
+  const code = new URLSearchParams(location.search).get("near_invite") ||
+    sessionStorage.getItem("aanvi-near-invite");
+  if(code) sessionStorage.setItem("aanvi-near-invite", code);
+  return code;
+}
+function showNearJoin(){
+  const code = nearInviteFromUrl();
+  const box = $("#nJoin");
+  if(!code){ box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `💌 <b>You were invited to a NEAR space.</b> ` +
+    `Make your profile first if you haven't, then join — nothing is shared until you tap. ` +
+    `<button class="primary" id="nJoinGo">Join our NEAR</button>`;
+  $("#nJoinGo").onclick = async () => {
+    try{
+      const r = await api("/api/near", {action:"invite_accept", code});
+      sessionStorage.removeItem("aanvi-near-invite");
+      history.replaceState(null, "", location.pathname + "#near");
+      box.hidden = true;
+      $("#nPerson").value = r.joined.partner_name;
+      renderNearLinks(r.links); renderNear(r.near);
+      nearMsg(`💞 You're in — this NEAR is yours and ${esc(r.joined.owner)}'s together.`);
+    }catch(e){ nearMsg('<span class="err">' + esc(e.message) + "</span>"); }
+  };
+}
+showNearJoin();
 $("#nShare").onclick = () => nearDo({action:"share", person:nPerson(),
   kind:$("#nKind").value, text:$("#nText").value}, "Shared 💞");
 $("#dIdea").onclick = async () => {
@@ -1555,7 +1923,7 @@ $("#mPick").onclick = async () => {
       (r.pick.link ? ` <button class="mini" id="mPickOpen">Open film</button>` : "")
     : "Queue is empty — add a film first.");
   const open = $("#mPickOpen");
-  if(open) open.onclick = () => openBrowser(r.pick.link);
+  if(open) open.onclick = () => startWatch(r.pick.title, r.pick.link);
   renderNear(r.near);
 };
 $("#pSave").onclick = async () => {
@@ -1746,13 +2114,42 @@ const offerRow = (name, price, shipping, rating, quantity=1) => `<tr>
   <td><input class="o-rating" aria-label="Rating" type="number" step="0.1" value="${rating}"></td>
   <td><button class="mini o-remove" aria-label="Remove this shop">✕</button></td></tr>`;
 $("#body-buywise").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>What do you want to buy?</h3>
+ <div class="row"><input id="bQuery" aria-label="What do you want to buy" placeholder="e.g. wireless earbuds" style="flex:1">
+ <button class="primary" id="bSearch">Search shops</button></div>
+ <p class="muted small">Aanvi searches the web, brings back shop links with prices, and ranks by delivered total — price plus delivery. Prices come from search results, so check on the shop page before you pay. She never buys for you.</p>
+ <div class="out" id="bSearchOut" role="status" aria-live="polite"></div></div>
 <div class="grid">
- <div class="card"><h3>Offers</h3>
+ <div class="card"><h3>Offers you already have</h3>
   <table id="bTable"><tr><th>Shop</th><th>Price €</th><th>Delivery €</th><th>How many</th><th>Rating</th><th></th></tr>
   ${offerRow("CheapSticker", 39.99, 12.99, 4.1)}${offerRow("HonestPrice", 47.50, 0, 4.8)}${offerRow("MiddleMart", 44.00, 4.99, 4.5)}</table>
   <div class="row"><button class="primary" id="bGo">Show true prices</button><button id="bAdd">Add another shop</button></div></div>
  <div class="card"><h3>Best first</h3><div class="out" id="bOut"></div></div>
 </div>`;
+async function buywiseSearch(){
+  const q = $("#bQuery").value.trim();
+  if(!q){ show($("#bSearchOut"), "Type what you want to buy first."); return; }
+  show($("#bSearchOut"), "Searching shops for <b>" + esc(q) + "</b>…");
+  try{
+    const r = await api("/api/buywise", {action:"search", query:q});
+    const money = o => o.currency + " " + o.total.toFixed(2);
+    let html = "";
+    if(r.offers && r.offers.length){
+      html += "<table><tr><th>#</th><th>Shop</th><th>Price</th><th>Delivery</th><th>You pay</th><th></th></tr>" +
+        r.offers.map((o,i) => `<tr><td>${i+1}</td><td><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a><div class="muted small">${esc(o.title)}</div></td><td>${o.currency} ${o.price.toFixed(2)}</td><td>${o.shipping_known ? (o.shipping === 0 ? "free" : o.currency + " " + o.shipping.toFixed(2)) : "not stated"}</td><td><b>${money(o)}</b>${o.shipping_known ? "" : ' <span class="muted small">+ delivery</span>'}</td><td>${i === 0 ? '<span class="tag ok">best</span>' + (o.saves_vs_worst > 0 ? ` <span class="muted small">saves ${o.currency} ${o.saves_vs_worst.toFixed(2)}</span>` : "") : ""}</td></tr>`).join("") + "</table>";
+    } else {
+      html += "<p>No priced offers found yet — try simpler words.</p>";
+    }
+    if(r.unpriced && r.unpriced.length){
+      html += "<h3 style='margin-top:12px'>Shops without a price in search</h3>" +
+        r.unpriced.map(o => `<p><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a> <span class="muted small">${esc(o.title)}</span></p>`).join("");
+    }
+    html += `<p class="muted small">${esc(r.note || "")}</p>`;
+    show($("#bSearchOut"), html);
+  }catch(e){ fail($("#bSearchOut"), e); }
+}
+$("#bSearch").onclick = buywiseSearch;
+$("#bQuery").addEventListener("keydown", e => { if(e.key === "Enter") buywiseSearch(); });
 $("#bGo").onclick = async () => { try{
   const offers = [...document.querySelectorAll("#body-buywise tbody tr, #body-buywise table tr")].slice(1).map(tr => ({
     name: tr.querySelector(".o-name").value,
@@ -2099,6 +2496,34 @@ $("#body-study").innerHTML = `
  <details><summary>AI-use disclosure helper</summary>
  <p class="muted small" id="studyDisclosure"></p>
  <div class="row"><button id="disclosureCopy">Copy disclosure</button></div></details></div>
+
+<div class="grid" style="margin-bottom:16px">
+ <div class="card"><h3>📤 Your study material <span>upload once, finish early</span></h3>
+  <div class="drop" id="materialDrop" role="button" tabindex="0" aria-label="Upload study material">
+    <b>Drop your notes here</b><br>PDF, DOCX, PPTX, TXT, Markdown or CSV · or click to choose
+    <div class="file" id="materialFileName"></div></div>
+  <input type="file" id="materialFile" accept=".pdf,.docx,.pptx,.txt,.md,.markdown,.csv" hidden>
+  <div class="row"><label style="margin:0">Subject <input id="materialSubject" placeholder="Biology" style="width:130px;display:inline-block"></label>
+  <label style="margin:0">Finish in days <input id="materialDays" type="number" value="7" min="1" max="90" style="width:75px;display:inline-block"></label>
+  <label style="margin:0">Minutes/day <input id="materialMinutes" type="number" value="50" min="10" max="480" style="width:80px;display:inline-block"></label></div>
+  <details><summary>Or paste your notes</summary>
+   <label>Title</label><input id="materialTitle" placeholder="Cell biology notes">
+   <textarea id="materialText" placeholder="Paste lecture notes, a chapter, or your own summary here"></textarea>
+   <div class="row"><button class="primary" id="materialPasteGo">Use these notes</button></div></details>
+  <p class="muted small">Aanvi reads the text on this device and builds the plan, quiz and paper only from it. Scanned PDFs need OCR, which is not bundled — she will say so instead of guessing.</p>
+  <div class="out" id="materialOut">No material yet — upload notes and she will make the plan.</div></div>
+ <div class="card"><h3>🗣 Language progress <span>how your learning is going</span></h3>
+  <div class="out" id="languageProgressOut">Loading your language progress…</div>
+  <div class="row"><button id="languageProgressGo">Refresh progress</button>
+  <button id="languageLearnGo">Open LEARN</button></div>
+  <h3 style="margin-top:16px">Question me on this material</h3>
+  <div class="row" style="margin-top:0"><select id="materialPick" aria-label="Study material" style="flex:1"></select></div>
+  <div class="row"><button class="primary" id="materialQuizGo">Start material quiz</button>
+  <button id="materialPaperGo">Make question paper</button>
+  <button id="materialPlanGo">Rebuild finish-early plan</button></div>
+  <div class="out" id="materialQuizOut" style="margin-top:10px"></div>
+  <div class="out" id="materialPaperOut" style="margin-top:10px"></div></div>
+</div>
 <div class="card" style="margin-bottom:16px"><h3>🗓 Study planner <span>your week, streamlined</span></h3>
  <div class="out" id="plannerOut"></div>
  <div class="row"><input id="sessionTitle" aria-label="Study session" placeholder="Group study / office hours" style="flex:1">
@@ -2168,8 +2593,167 @@ function renderStudy(data){
   if(!data || !data.study) return;
   studyState = data.study;
   $("#studyIntegrity").textContent = data.integrity || "";
+  renderMaterials();
+  if(data.language_progress) renderLanguageProgress(data.language_progress);
   $("#studyDisclosure").textContent = data.disclosure || "";
-  document.querySelectorAll("[data-study-mode]").forEach(b => {
+  
+let materialQuizState = {items:[], index:0, answers:{}, materialId:null};
+function currentMaterial(){
+  const id = Number($("#materialPick").value || 0);
+  const materials = (studyState && studyState.materials) || [];
+  return materials.find(m => m.id === id) || materials[materials.length - 1] || null;
+}
+function renderLanguageProgress(progress){
+  if(!progress) return;
+  $("#languageProgressOut").innerHTML =
+    `<b>${esc(progress.language)} · ${esc(progress.cefr)}</b> — ${esc(progress.focus)}<br>` +
+    `🔥 ${progress.streak}-day streak · ⭐ ${progress.xp} XP · ${progress.lessons_done} lesson(s) · ~${progress.words} words<br>` +
+    `🃏 ${progress.flashcards} language card(s) · ${progress.cards_due} due · ${progress.cards_mastered} mastered<br>` +
+    `<b>${esc(progress.verdict)}</b><br>Next: ${esc(progress.next_step)}` +
+    (progress.recent_quiz_percents && progress.recent_quiz_percents.length ?
+      `<br><span class="muted small">Recent material quizzes: ${progress.recent_quiz_percents.map(x => x + "%").join(" · ")}</span>` : "") +
+    `<br><span class="muted small">${esc(progress.honest)}</span>`;
+}
+function renderMaterials(){
+  const materials = (studyState && studyState.materials) || [];
+  const pick = $("#materialPick");
+  const previous = pick.value;
+  pick.innerHTML = materials.length ? materials.map(m =>
+    `<option value="${m.id}">${esc(m.title)} · ${m.words} words</option>`).join("")
+    : `<option value="">Upload material first</option>`;
+  if(materials.some(m => String(m.id) === previous)) pick.value = previous;
+  else if(materials.length) pick.value = String(materials[materials.length - 1].id);
+  const material = currentMaterial();
+  if(!material){
+    $("#materialOut").textContent = "No material yet — upload notes and she will make the plan.";
+    return;
+  }
+  const plan = material.plan || {};
+  $("#materialOut").innerHTML =
+    `<b>${esc(material.title)}</b> <span class="muted small">${esc(material.filename)} · ${material.words} words · ${material.sections.length} section(s) · ~${material.reading_minutes} min read · ${material.flashcards_made || 0} flashcards made</span><br>` +
+    `<span class="muted small">Sections: ${material.sections.map(x => esc(x.title)).join(" · ")}</span><br>` +
+    `<span class="muted small">Key terms: ${esc((material.key_terms || []).slice(0, 12).join(", "))}</span>` +
+    (plan.sessions ? `<h4>Finish-early plan</h4><p class="muted small">Finish learning by <b>${esc(plan.finish_learning_by)}</b>; exam-ready by <b>${esc(plan.exam_ready_by)}</b>. ${esc(plan.note || "")}</p><ul class="clean">` +
+      plan.sessions.map(session => `<li class="taskrow"><input type="checkbox" class="tick" data-material-session="${session.id}" ${session.done ? "checked" : ""} aria-label="Plan day done"><span class="grow ${session.done ? "done" : ""}"><b>Day ${session.day} · ${esc(session.date)}</b> · ${session.minutes}m · ${esc(session.kind)}<br>${esc(session.focus)}</span></li>`).join("") + "</ul>" : "");
+  document.querySelectorAll("[data-material-session]").forEach(box => box.onchange = async () => {
+    const r = await api("/api/study", {action:"material_plan_done", id:material.id,
+      session:Number(box.dataset.materialSession), done:box.checked});
+    renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                 disclosure:$("#studyDisclosure").textContent});
+  });
+}
+async function materialUpload(file){
+  if(!file) return;
+  $("#materialFileName").textContent = file.name;
+  show($("#materialOut"), "Reading " + esc(file.name) + " and making your finish-early plan…");
+  try{
+    const q = new URLSearchParams({filename:file.name,
+      subject:$("#materialSubject").value, days:$("#materialDays").value,
+      minutes:$("#materialMinutes").value});
+    const r = await fetch("/api/study/upload?" + q,
+      {method:"POST", headers:{"Content-Type":file.type || "application/octet-stream"}, body:file});
+    const data = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    renderStudy({study:data.study, language_progress:data.language_progress,
+      integrity:$("#studyIntegrity").textContent,
+      disclosure:$("#studyDisclosure").textContent});
+    $("#materialPick").value = String(data.material.id); renderMaterials();
+  }catch(e){ fail($("#materialOut"), e); }
+}
+const materialDrop = $("#materialDrop"), materialFile = $("#materialFile");
+materialDrop.onclick = () => materialFile.click();
+materialDrop.onkeydown = e => { if(e.key === "Enter" || e.key === " ") materialFile.click(); };
+materialFile.onchange = () => materialUpload(materialFile.files[0]);
+["dragenter","dragover"].forEach(ev => materialDrop.addEventListener(ev, e => { e.preventDefault(); materialDrop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => materialDrop.addEventListener(ev, e => { e.preventDefault(); materialDrop.classList.remove("over"); }));
+materialDrop.addEventListener("drop", e => materialUpload(e.dataTransfer.files[0]));
+$("#materialPasteGo").onclick = async () => {
+  try{
+    const title = $("#materialTitle").value.trim() || "pasted-notes";
+    const r = await api("/api/study", {action:"material_text",
+      filename:title + ".txt", text:$("#materialText").value,
+      subject:$("#materialSubject").value,
+      days:Number($("#materialDays").value), minutes:Number($("#materialMinutes").value)});
+    renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                 disclosure:$("#studyDisclosure").textContent});
+    $("#materialPick").value = String(r.material.id); renderMaterials();
+  }catch(e){ fail($("#materialOut"), e); }
+};
+$("#materialPick").onchange = renderMaterials;
+$("#materialPlanGo").onclick = async () => {
+  const material = currentMaterial(); if(!material) return;
+  const r = await api("/api/study", {action:"material_plan", id:material.id,
+    days:Number($("#materialDays").value), minutes:Number($("#materialMinutes").value)});
+  renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+               disclosure:$("#studyDisclosure").textContent});
+};
+function askMaterialQuiz(){
+  const {items, index} = materialQuizState;
+  if(index >= items.length){
+    api("/api/study", {action:"material_quiz_score",
+      id:materialQuizState.materialId, answers:materialQuizState.answers})
+      .then(r => {
+        $("#materialQuizOut").innerHTML =
+          `🏆 Material quiz: <b>${r.result.score}/${r.result.of} (${r.result.percent}%)</b><br>` +
+          (r.result.weak_sections.length ? "Repair next: <b>" + esc(r.result.weak_sections.join(", ")) + "</b><br>" : "No weak sections this time.<br>") +
+          esc(r.result.next_step) + "<ul class='clean'>" +
+          r.result.rows.map(row => `<li>${row.right ? "✓" : "✕"} ${esc(row.section)} — answer: <b>${esc(row.answer)}</b><br><span class="muted small">${esc(row.explain)}</span></li>`).join("") + "</ul>";
+        renderLanguageProgress(r.language_progress);
+        renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                     disclosure:$("#studyDisclosure").textContent});
+      }).catch(e => fail($("#materialQuizOut"), e));
+    return;
+  }
+  const q = items[index];
+  $("#materialQuizOut").innerHTML =
+    `<b>${index + 1}/${items.length} · ${esc(q.section)}</b><br>${esc(q.front)}` +
+    `<div class="row">${q.choices.map(choice =>
+      `<button data-material-choice="${esc(choice)}">${esc(choice)}</button>`).join("")}</div>`;
+  document.querySelectorAll("[data-material-choice]").forEach(b => b.onclick = () => {
+    materialQuizState.answers[q.id] = b.dataset.materialChoice;
+    materialQuizState.index++;
+    askMaterialQuiz();
+  });
+}
+$("#materialQuizGo").onclick = async () => {
+  const material = currentMaterial();
+  if(!material){ $("#materialQuizOut").textContent = "Upload material first."; return; }
+  try{
+    const r = await api("/api/study", {action:"material_quiz", id:material.id, count:8});
+    materialQuizState = {items:r.quiz, index:0, answers:{}, materialId:material.id};
+    askMaterialQuiz();
+  }catch(e){ fail($("#materialQuizOut"), e); }
+};
+$("#materialPaperGo").onclick = async () => {
+  const material = currentMaterial();
+  if(!material){ $("#materialPaperOut").textContent = "Upload material first."; return; }
+  try{
+    const r = await api("/api/study", {action:"material_paper", id:material.id, minutes:60});
+    const paper = r.paper;
+    $("#materialPaperOut").innerHTML =
+      `<b>${esc(paper.title)}</b><br><span class="muted small">${paper.minutes} minutes · ${paper.total_marks} marks · closed book</span>` +
+      `<h4>Section A · Choose one</h4><ol>` + paper.section_a.map(q =>
+        `<li>${esc(q.front)}<br><span class="muted small">${q.choices.map(esc).join(" · ")}</span></li>`).join("") + "</ol>" +
+      `<h4>Section B · Short answers</h4><ol>` + paper.section_b.map(q =>
+        `<li>(${q.marks}) ${esc(q.question)}</li>`).join("") + "</ol>" +
+      `<h4>Section C · Long answers</h4><ol>` + paper.section_c.map(q =>
+        `<li>(${q.marks}) ${esc(q.question)}</li>`).join("") + "</ol>" +
+      `<details><summary>Answer key — open only after the timer</summary><ol>` +
+      paper.section_a.map(q => `<li><b>${esc(q.answer)}</b> — ${esc(q.explain)}</li>`).join("") +
+      "</ol></details>" +
+      `<div class="row"><a href="/api/study/download?paper=${paper.id}&format=md"><button type="button">⬇ Question paper</button></a>` +
+      `<a href="/api/study/download?paper=${paper.id}&answers=1&format=md"><button type="button">⬇ Paper + answer key</button></a></div>` +
+      `<p class="muted small">${esc(paper.honest)}</p>`;
+    renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                 disclosure:$("#studyDisclosure").textContent});
+  }catch(e){ fail($("#materialPaperOut"), e); }
+};
+$("#languageProgressGo").onclick = async () => {
+  const r = await api("/api/study", {action:"language_progress"});
+  renderLanguageProgress(r.language_progress);
+};
+$("#languageLearnGo").onclick = () => select("learn");
+document.querySelectorAll("[data-study-mode]").forEach(b => {
     const on = b.dataset.studyMode === studyState.mode;
     b.classList.toggle("primary", on);
     b.setAttribute("aria-pressed", on ? "true" : "false");
@@ -2846,6 +3430,7 @@ async function loadDemo(){
 $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train platform"); };
 (async () => {
   const start = (location.hash || "#today").slice(1).split("?")[0];
+  const buyQ = new URLSearchParams((location.hash.split("?")[1] || "")).get("q");
   select(MODULES.some(m => m.id === start) ? start : "today");
   refreshApps().then(() => {
     const q = new URLSearchParams((location.hash.split("?")[1] || ""));
@@ -2873,6 +3458,8 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
     $("#liveStart").focus();
   }
   if(bootParams.has("brief")){ select("today"); loadBrief(true); }
+  if(bootParams.has("near_invite")) select("near");
+  if(start === "buywise" && buyQ){ $("#bQuery").value = buyQ; buywiseSearch(); }
   const askParam = bootParams.get("ask");
   if(askParam){
     select("aanvi"); $("#aCmd").value = askParam;

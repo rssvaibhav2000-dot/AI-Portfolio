@@ -15,7 +15,7 @@ no network calls out. JSON API:
     POST /api/fintrace/upload?filename=stmt.pdf&threshold=n&expected=n
                            raw .pdf/.csv file bytes (max 10 MB)
     POST /api/worldlens    {"text": "Bahnhof Ausgang"}
-    POST /api/buywise      {"offers": [{"name","price","shipping","rating"}]}
+    POST /api/buywise      {"offers": [...]} or {"action":"search","query":"..."}
     POST /api/overlay      {"title": "...", "lines": ["...", ...]}
     POST /api/state        {}                          -> tasks/lists/ledger
     POST /api/demo         {}                          -> seed sample data
@@ -45,9 +45,13 @@ no network calls out. JSON API:
                             "check"|"complete"|"placement"|
                             "brain_lesson", ...}
     POST /api/study        {"action": "state"|"mode"|"assignment"|
-                            "flashcards"|"review"|"source"|"cite"|
-                            "deck"|"jobs", ...}
+                            "material_text"|"material_plan"|
+                            "material_quiz"|"material_paper"|
+                            "language_progress"|"flashcards"|...}
+    POST /api/study/upload?filename=notes.pdf&days=7&minutes=50
+                           raw PDF/DOCX/PPTX/TXT/MD/CSV (max 10 MB)
     GET  /api/study/download?id=N&format=pptx|docx|md
+    GET  /api/study/download?paper=N&answers=1&format=md
     POST /api/brain        {"action": "status"|"connect"|"disconnect"|
                             "select"|"settings", "provider": "claude"...}
     POST /api/connectors   {"action": "status"|"save_app"|"connect_key"|
@@ -152,6 +156,10 @@ def seed_demo(agent):
             city_a="Berlin", city_b="Kathmandu", offset_hours=3.75)
         agent.near.add_movie("Partner", "Your favourite film",
                              "https://example.com")
+        if not agent.near.watch.state:
+            agent.near.start_watch(
+                "Partner", "Our song",
+                "https://www.youtube.com/watch?v=aqz-KE-bpKQ")
         agent.near.create_game("Partner", "How well do you know me?", [
             {"question": "My comfort food?", "answer": "Momos"},
             {"question": "City I want us to visit?", "answer": "Pokhara"}])
@@ -171,6 +179,25 @@ def seed_demo(agent):
             "box": 1, "due": _dt.date.today().isoformat(),
             "reviews": 0})
         agent.save()
+    if not agent.study.get("materials"):
+        _add_material(
+            agent, "biology-notes.txt",
+            "Photosynthesis Basics\n"
+            "Photosynthesis is how plants convert sunlight water and "
+            "carbon dioxide into glucose and oxygen inside chloroplasts. "
+            "Chlorophyll absorbs light energy and drives the production "
+            "of chemical energy for growth.\n"
+            "Light Reactions\n"
+            "The light reactions split water molecules and release oxygen "
+            "while producing ATP and NADPH for later stages. Electron "
+            "transport moves protons across the thylakoid membrane and "
+            "creates a gradient.\n"
+            "Calvin Cycle\n"
+            "The Calvin cycle uses ATP and NADPH to fix carbon dioxide "
+            "into organic molecules that become sugars. Rubisco is the "
+            "enzyme that begins carbon fixation in the stroma of "
+            "chloroplasts.",
+            "text", "Biology", 7, 45)
     return _state(agent)
 
 
@@ -211,7 +238,10 @@ _DIRECT_HISTORY = {
     "/api/near": ("near", {"consent", "share", "delete", "plan_date",
                            "movie_add", "movie_vote", "movie_pick",
                            "movie_watched", "prompt_answer",
-                           "game_create", "game_score", "date_idea"}),
+                           "game_create", "game_score", "date_idea",
+                           "invite_create", "invite_accept",
+                           "invite_revoke", "watch_start",
+                           "watch_control"}),
     "/api/learn": ("learn", {"setup", "lesson", "check", "complete",
                              "placement", "vocab_to_flashcards",
                              "brain_lesson"}),
@@ -219,7 +249,10 @@ _DIRECT_HISTORY = {
                              "assignment_step", "flashcards",
                              "review", "source", "cite", "lesson",
                              "deck", "session", "meet", "quiz",
-                             "sync_reminders", "plan"}),
+                             "sync_reminders", "plan", "material_text",
+                             "material_plan", "material_plan_done",
+                             "material_quiz", "material_quiz_score",
+                             "material_paper", "material_delete"}),
     "/api/brain": ("profile", {"connect", "disconnect", "select",
                                "settings", "test"}),
     "/api/connectors": ("apps", {"save_app", "connect_key",
@@ -232,7 +265,7 @@ _DIRECT_HISTORY = {
     "/api/brief": ("today", {None}),
     "/api/fintrace": ("fintrace", {None}),
     "/api/worldlens": ("worldlens", {None, "add_word"}),
-    "/api/buywise": ("buywise", {None}),
+    "/api/buywise": ("buywise", {None, "search"}),
     "/api/overlay": ("overlay", {None}),
     "/api/demo": ("today", {None}),
 }
@@ -562,6 +595,52 @@ def _handle_api(agent, path, data, ctx=None):
         raise ValueError(f"unknown glance action {action!r}")
     if path == "/api/near":
         action = _require(data, "action", str)
+        ctx = ctx or {}
+        profiles = ctx.get("profiles")
+        profile = ctx.get("profile")
+
+        def _links():
+            if profiles is None or not profile:
+                return {"members": [], "pending": [], "joined": None}
+            return profiles.near_links(profile["username"])
+
+        if action in ("invite_create", "invite_accept",
+                      "invite_revoke"):
+            if profiles is None or not profile:
+                raise ValueError(
+                    "create your profile first, then invite your "
+                    "partner — guests share one space already")
+            username = profile["username"]
+            if action == "invite_create":
+                invite = profiles.create_near_invite(
+                    username, data.get("person") or "")
+                return {"invite": invite, "links": _links(),
+                        "near": agent.near.state()}
+            if action == "invite_accept":
+                joined = profiles.accept_near_invite(
+                    data.get("code") or "", username)
+                owner_agent = ctx["agent_for_username"](joined["owner"])
+                owner_agent.near.set_consent(
+                    joined["partner_name"], True)
+                owner_agent.save()
+                return {"joined": joined, "links": _links(),
+                        "near": owner_agent.near.state()}
+            member = data.get("member") or None
+            before = _links()
+            partner_name = None
+            if member:
+                partner_name = next(
+                    (m["partner_name"] for m in before["members"]
+                     if m["member"] == member), None)
+            elif before["joined"]:
+                partner_name = before["joined"]["partner_name"]
+            result = profiles.revoke_near(username, member)
+            # Consent follows the link: off when sharing ends.
+            if partner_name:
+                agent.near.set_consent(partner_name, False)
+                agent.save()
+            return {**result, "links": _links(),
+                    "near": agent.near.state()}
         if action == "consent":
             person = _require(data, "person", str)
             agent.near.set_consent(person, bool(data.get("ok")))
@@ -586,7 +665,7 @@ def _handle_api(agent, path, data, ctx=None):
                                         would_you_rather)
             import datetime as _dt
             seed = _dt.date.today().toordinal()
-            return {"near": agent.near.state(),
+            return {"near": agent.near.state(), "links": _links(),
                     "idea": date_idea(data.get("mood") or "cozy", seed),
                     "prompt": daily_prompt(),
                     "wyr": would_you_rather(seed)}
@@ -615,6 +694,24 @@ def _handle_api(agent, path, data, ctx=None):
                 data.get("link") or "")
             agent.save()
             return {**result, "near": agent.near.state()}
+        if action == "watch_start":
+            result = agent.near.start_watch(
+                _require(data, "person", str),
+                data.get("title") or "",
+                _require(data, "link", str))
+            agent.save()
+            return {**result, "near": agent.near.state()}
+        if action == "watch_control":
+            pos = data.get("position_seconds")
+            result = agent.near.control_watch(
+                _require(data, "person", str),
+                _require(data, "control", str),
+                float(pos) if pos is not None else None)
+            agent.save()
+            return {**result, "near": agent.near.state()}
+        if action == "watch_state":
+            # Polled by both phones; read-only, no history entry.
+            return {"watch": agent.near.watch_state()}
         if action == "movie_vote":
             agent.near.vote_movie(int(data["id"])); agent.save()
             return {"near": agent.near.state()}
@@ -660,6 +757,9 @@ def _handle_api(agent, path, data, ctx=None):
                                       agent.glossary),
                 "your_words": dict(agent.glossary)}
     if path == "/api/buywise":
+        if data.get("action") == "search":
+            from aanvi.buywise_search import search_product
+            return search_product(_require(data, "query", str))
         offers = data.get("offers")
         if not isinstance(offers, list) or not offers:
             raise ValueError("expected 'offers' as a non-empty list")
@@ -965,6 +1065,65 @@ def _learn_api(agent, data, ctx):
     raise ValueError(f"unknown learn action {action!r}")
 
 
+def _material_summary(material):
+    return {k: v for k, v in material.items()
+            if k not in ("sections", "last_quiz")} | {
+        "sections": [{k: v for k, v in section.items()
+                      if k not in ("text", "sentences")}
+                     for section in material.get("sections", [])]}
+
+
+def _public_study(study):
+    public = dict(study)
+    public["materials"] = [_material_summary(m)
+                           for m in study.get("materials", [])]
+    return public
+
+
+def _add_material(agent, filename, text, kind="text", subject="",
+                  days=7, minutes=50):
+    import study_materials
+    material = study_materials.analyse_material(
+        filename, text, kind=kind, subject=subject)
+    material["id"] = agent._id()
+    material["uploaded"] = __import__("datetime").date.today().isoformat()
+    material["plan"] = study_materials.finish_plan(
+        material, int(days or 7), int(minutes or 50))
+    # Material becomes flashcards too, so recall joins the spacing queue.
+    made = 0
+    for question in study_materials.material_quiz(material, 8):
+        agent.study["flashcards"].append({
+            "id": agent._id(), "front": question["front"],
+            "back": question["answer"], "box": 1,
+            "due": material["uploaded"], "reviews": 0,
+            "material_id": material["id"]})
+        made += 1
+    material["flashcards_made"] = made
+    agent.study.setdefault("materials", []).append(material)
+    agent.save()
+    return material
+
+
+def handle_study_upload(agent, filename, data, subject="", days=7,
+                        minutes=50):
+    """Analyse an uploaded study file; raises ValueError honestly."""
+    import study_materials
+    text, kind = study_materials.extract_upload(filename, data)
+    material = _add_material(agent, filename, text, kind, subject,
+                             days, minutes)
+    result = {"material": _material_summary(material),
+              "study": _public_study(agent.study),
+              "language_progress": study_materials.language_progress(
+                  agent.learn, agent.study.get("flashcards", []),
+                  agent.study.get("attempts", []))}
+    result["history_entry"] = agent.record_history(
+        "study", "material_upload",
+        f"Uploaded {material['filename']}: {material['words']} words, "
+        f"{len(material['sections'])} section(s), finish-early plan ready",
+        via="direct")
+    return result
+
+
 def _study_api(agent, data, ctx):
     import datetime as _dt
     import study as study_mod
@@ -973,9 +1132,13 @@ def _study_api(agent, data, ctx):
     study = agent.study
     if action == "state":
         today = _dt.date.today().isoformat()
-        return {"study": study,
+        import study_materials
+        return {"study": _public_study(study),
                 "due_cards": [c for c in study["flashcards"]
                               if c.get("due", today) <= today],
+                "language_progress": study_materials.language_progress(
+                    agent.learn, study.get("flashcards", []),
+                    study.get("attempts", [])),
                 "integrity": study_mod.INTEGRITY_NOTE,
                 "disclosure": study_mod.DISCLOSURE}
     if action == "mode":
@@ -984,7 +1147,7 @@ def _study_api(agent, data, ctx):
             raise ValueError(f"mode must be one of {study_mod.MODES}")
         study["mode"] = mode
         agent.save()
-        return {"study": study}
+        return {"study": _public_study(study)}
     if action == "assignment":
         kind = data.get("kind") or "project"
         entry = {"id": agent._id(),
@@ -995,7 +1158,7 @@ def _study_api(agent, data, ctx):
                  "done_steps": []}
         study["assignments"].append(entry)
         agent.save()
-        return {"assignment": entry, "study": study}
+        return {"assignment": entry, "study": _public_study(study)}
     if action == "assignment_step":
         for entry in study["assignments"]:
             if entry["id"] == int(data["id"]):
@@ -1004,7 +1167,7 @@ def _study_api(agent, data, ctx):
                 done.symmetric_difference_update({step})
                 entry["done_steps"] = sorted(done)
                 agent.save()
-                return {"assignment": entry, "study": study}
+                return {"assignment": entry, "study": _public_study(study)}
         raise ValueError("no such assignment")
     if action == "plan":
         return {"plan": study_mod.study_plan(
@@ -1018,14 +1181,14 @@ def _study_api(agent, data, ctx):
                         due=_dt.date.today().isoformat(), reviews=0)
             study["flashcards"].append(card)
         agent.save()
-        return {"added": len(cards), "study": study}
+        return {"added": len(cards), "study": _public_study(study)}
     if action == "review":
         for card in study["flashcards"]:
             if card["id"] == int(data["id"]):
                 card.update(study_mod.review_card(
                     card, bool(data.get("known"))))
                 agent.save()
-                return {"card": card, "study": study}
+                return {"card": card, "study": _public_study(study)}
         raise ValueError("no such flashcard")
     if action == "source":
         entry = {"id": agent._id(),
@@ -1042,7 +1205,7 @@ def _study_api(agent, data, ctx):
             entry["url"])["reference"]
         study["sources"].append(entry)
         agent.save()
-        return {"source": entry, "study": study}
+        return {"source": entry, "study": _public_study(study)}
     if action == "cite":
         result = study_mod.citation(
             data.get("style") or "apa", data.get("author") or "",
@@ -1051,7 +1214,7 @@ def _study_api(agent, data, ctx):
             data.get("accessed") or "")
         study["citations"].append(result)
         agent.save()
-        return {"citation": result, "study": study}
+        return {"citation": result, "study": _public_study(study)}
     if action == "lesson":
         return {"lesson": study_mod.lesson_plan(
             _require(data, "topic", str),
@@ -1110,7 +1273,7 @@ def _study_api(agent, data, ctx):
     if action == "planner":
         return {"planner": study_mod.planner(study),
                 "meet_link": study.get("meet_link", ""),
-                "study": study}
+                "study": _public_study(study)}
     if action == "session":
         entry = {"id": agent._id(),
                  "title": _require(data, "title", str),
@@ -1150,6 +1313,96 @@ def _study_api(agent, data, ctx):
                 made += 1
         agent.save()
         return {"synced": made}
+    if action == "language_progress":
+        import study_materials
+        return {"language_progress": study_materials.language_progress(
+            agent.learn, study.get("flashcards", []),
+            study.get("attempts", [])),
+                "study": _public_study(study)}
+    if action in ("material_text", "material_plan",
+                  "material_plan_done", "material_quiz",
+                  "material_quiz_score", "material_paper",
+                  "material_delete"):
+        import study_materials
+        if action == "material_text":
+            material = _add_material(
+                agent, data.get("filename") or "pasted-notes.txt",
+                _require(data, "text", str), "text",
+                data.get("subject") or "", data.get("days") or 7,
+                data.get("minutes") or 50)
+            return {"material": _material_summary(material),
+                    "study": _public_study(study)}
+        materials = study.setdefault("materials", [])
+        material = next((m for m in materials
+                         if m.get("id") == int(data.get("id") or
+                                               (materials[-1]["id"]
+                                                if materials else 0))),
+                        None)
+        if not material:
+            raise ValueError("upload study material first")
+        if action == "material_delete":
+            materials.remove(material)
+            agent.save()
+            return {"deleted": material["id"],
+                    "study": _public_study(study)}
+        if action == "material_plan":
+            material["plan"] = study_materials.finish_plan(
+                material, int(data.get("days") or 7),
+                int(data.get("minutes") or 50))
+            agent.save()
+            return {"material": _material_summary(material),
+                    "plan": material["plan"],
+                    "study": _public_study(study)}
+        if action == "material_plan_done":
+            session = next((x for x in material.get("plan", {})
+                            .get("sessions", [])
+                            if x["id"] == int(data.get("session") or 0)),
+                           None)
+            if not session:
+                raise ValueError("no such plan session")
+            session["done"] = bool(data.get("done", True))
+            agent.save()
+            return {"material": _material_summary(material),
+                    "study": _public_study(study)}
+        if action == "material_quiz":
+            quiz = study_materials.material_quiz(
+                material, int(data.get("count") or 8),
+                seed=int(data.get("seed") or
+                         _dt.date.today().toordinal()))
+            material["last_quiz"] = quiz
+            agent.save()
+            return {"quiz": quiz, "material_id": material["id"],
+                    "material": _material_summary(material)}
+        if action == "material_quiz_score":
+            quiz = material.get("last_quiz") or []
+            if not quiz:
+                raise ValueError("start a material quiz first")
+            result = study_materials.score_attempt(
+                quiz, data.get("answers") or {})
+            attempt = {"id": agent._id(),
+                       "material_id": material["id"],
+                       "date": _dt.date.today().isoformat(),
+                       **{k: result[k] for k in
+                          ("score", "of", "percent", "weak_sections")}}
+            study.setdefault("attempts", []).append(attempt)
+            agent.save()
+            return {"result": result, "attempt": attempt,
+                    "language_progress":
+                        study_materials.language_progress(
+                            agent.learn, study.get("flashcards", []),
+                            study.get("attempts", [])),
+                    "study": _public_study(study)}
+        if action == "material_paper":
+            paper = study_materials.question_paper(
+                material, int(data.get("minutes") or 60),
+                seed=int(data.get("seed") or
+                         _dt.date.today().toordinal()))
+            paper["id"] = agent._id()
+            paper["created"] = _dt.date.today().isoformat()
+            study.setdefault("papers", []).append(paper)
+            agent.save()
+            return {"paper": paper, "material_id": material["id"],
+                    "study": _public_study(study)}
     if action == "jobs":
         return {"jobs": [{**{k: v for k, v in job.items()
                              if k != "deck"},
@@ -1298,6 +1551,30 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     profile = profiles.profile_for_token(
                         self._token())
                     agent = agent_for(profile)
+                    if query.get("paper"):
+                        import study_materials
+                        try:
+                            paper_id = int(query["paper"][0])
+                        except ValueError:
+                            paper_id = 0
+                        paper = next((x for x in agent.study.get(
+                            "papers", []) if x.get("id") == paper_id), None)
+                        if not paper:
+                            self._send_json(404, {"error": "paper not found"})
+                            return
+                        body = study_materials.paper_markdown(
+                            paper,
+                            include_answers=query.get("answers", ["0"])[0]
+                            in ("1", "true", "yes")).encode()
+                        self.send_response(200)
+                        self.send_header("Content-Type", "text/markdown")
+                        self.send_header(
+                            "Content-Disposition",
+                            'attachment; filename="aanvi-question-paper.md"')
+                        self.send_header("Content-Length", str(len(body)))
+                        self.end_headers()
+                        self.wfile.write(body)
+                        return
                     job = next((j for j in agent.study["jobs"]
                                 if j["id"] == job_id), None)
                 if fmt != "ics" and (not job or not job.get("deck")):
@@ -1369,25 +1646,32 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             except ValueError:
                 self._send_json(400, {"error": "bad Content-Length"})
                 return
-            if path == "/api/fintrace/upload":
+            if path in ("/api/fintrace/upload", "/api/study/upload"):
                 if length < 0 or length > MAX_UPLOAD_BYTES:
                     self._send_json(413, {"error": "file too large (max 10 MB)"})
                     return
                 query = parse_qs(urlsplit(self.path).query)
                 try:
-                    threshold = float(query.get("threshold", ["10000"])[0])
-                    expected = float(query.get("expected", ["0"])[0])
-                except ValueError:
-                    self._send_json(400, {"error": "bad threshold/expected"})
-                    return
-                try:
                     with lock:
                         upload_agent = agent_for(
                             profiles.profile_for_token(self._token()))
-                        result = handle_upload(
-                            query.get("filename", [""])[0],
-                            self.rfile.read(length), threshold,
-                            expected, agent=upload_agent)
+                        raw = self.rfile.read(length)
+                        if path == "/api/study/upload":
+                            result = handle_study_upload(
+                                upload_agent,
+                                query.get("filename", [""])[0], raw,
+                                subject=query.get("subject", [""])[0],
+                                days=int(query.get("days", ["7"])[0]),
+                                minutes=int(query.get(
+                                    "minutes", ["50"])[0]))
+                        else:
+                            threshold = float(query.get(
+                                "threshold", ["10000"])[0])
+                            expected = float(query.get(
+                                "expected", ["0"])[0])
+                            result = handle_upload(
+                                query.get("filename", [""])[0], raw,
+                                threshold, expected, agent=upload_agent)
                 except (ValueError, TypeError) as exc:
                     self._send_json(400, {"error": str(exc)})
                     return
@@ -1410,6 +1694,14 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     token = self._token()
                     profile = profiles.profile_for_token(token)
                     agent = agent_for(profile)
+                    # Joined partner: NEAR reads/writes the shared
+                    # (inviter's) space; everything else stays theirs.
+                    if path == "/api/near" and profile and \
+                            data.get("action") != "invite_accept":
+                        owner = profiles.near_owner_for(
+                            profile["username"])
+                        if owner:
+                            agent = agent_for({"username": owner})
                     if path == "/command":
                         if not isinstance(data.get("text"), str):
                             self._send_json(
@@ -1420,6 +1712,8 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                         result = handle_api(agent, path, data, {
                             "profiles": profiles, "llm": llm,
                             "profile": profile, "token": token,
+                            "agent_for_username": lambda u: agent_for(
+                                {"username": u}),
                             "connectors": connectors_for(profile),
                             "brains": brains_for(profile)})
             except KeyError:

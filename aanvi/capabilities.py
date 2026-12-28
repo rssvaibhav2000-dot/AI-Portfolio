@@ -136,18 +136,29 @@ MODULES = [
         "can": [
             "Plan dates with both cities' times, a countdown and a "
             "reminder",
+            "Watch together: YouTube plays inside NEAR in sync; "
+            "Netflix/Prime/Hotstar and other OTT sync by shared "
+            "countdown + room clock in your own apps (they block "
+            "embedding, so Aanvi never fakes controlling them)",
             "Watch-together queue: add films, vote, tonight's pick",
             "Daily prompt both answer, would-you-rather, word chain, "
             "and create-your-own quiz games with scores",
             "Shared notes and memories, only after the other person "
             "says yes",
+            "Invite your partner with a link: they open it, make "
+            "their own profile, tap Join, and you share this NEAR",
         ],
-        "examples": ["date idea", "daily prompt", "would you rather"],
+        "examples": ["date idea", "daily prompt", "would you rather",
+                     "watch together https://youtu.be/…"],
         "limits": [
             "Nothing is shared until consent is on; no location, no "
             "surveillance, ever",
-            "Two phones see the same NEAR on the same Aanvi address "
-            "and profile, or by moving the data file",
+            "Invite links work once, for 7 days, on this Aanvi "
+            "address; either side can end sharing anytime",
+            "Some YouTube videos disable embedding; OTT players "
+            "cannot be embedded or controlled from Aanvi at all "
+            "-- the room clock is the honest workaround, and "
+            "each person uses their own account",
         ],
     },
     {
@@ -206,17 +217,22 @@ MODULES = [
     },
     {
         "id": "buywise", "name": "BUYWISE", "tag": "compare true prices",
-        "summary": "What you really pay, delivery included, ranked "
-                   "honestly across shops.",
+        "summary": "Text what you want to buy; she searches shops, "
+                   "lines up links and prices, and ranks by what "
+                   "you really pay, delivery included.",
         "can": [
-            "Rank offers by delivered total and per-unit price",
-            "Add or remove shops; see how much the best offer saves "
-            "against the worst",
+            "Search shops for a product you name and rank real "
+            "offers by delivered total, with the shop link for each",
+            "Rank offers you already have by delivered total and "
+            "per-unit price; see how much the best saves",
         ],
-        "examples": ["Add the offers in BUYWISE and compare"],
+        "examples": ["find best price for wireless earbuds",
+                     "compare prices: Shop A 100 + 5 shipping, "
+                     "Shop B 90 + 20 shipping"],
         "limits": [
-            "You bring the offers; she does not scrape shops or buy "
-            "anything for you",
+            "Prices come from search results and can change; "
+            "delivery counts only when stated, and she never "
+            "buys anything for you",
         ],
     },
     {
@@ -281,10 +297,16 @@ MODULES = [
         "id": "study", "name": "STUDY",
         "tag": "student, research, professor",
         "summary": "For students, self-learners, research assistants and "
-                   "professors: assignments in steps, flashcards, honest "
-                   "citations, a planner, and presentations prepared in "
-                   "the background.",
+                   "professors: upload your material for a finish-early "
+                   "plan, quizzes and question papers, plus assignments, "
+                   "flashcards, honest citations and a planner.",
         "can": [
+            "Upload PDF/DOCX/PPTX/TXT/Markdown material; get a dated "
+            "finish-early plan with practice and repair days",
+            "Quizzes and timed question papers built only from your "
+            "uploaded material, with weak-section repair",
+            "See language-learning progress beside study: level, streak, "
+            "XP, words, flashcards due and the next step",
             "Break assignments into steps with due dates; self-prep "
             "plans for exams",
             "Flashcards that return when you need them, and a quiz "
@@ -297,14 +319,15 @@ MODULES = [
             "prompt, downloadable as PPTX, DOCX or Markdown",
             "Lesson plans and rubrics for teaching",
         ],
-        "examples": ["assignment history essay friday",
-                     "flashcard Mitochondria: the powerhouse of the cell",
-                     "study plan"],
+        "examples": ["quiz me on my material", "make a question paper",
+                     "how am I learning", "study plan"],
         "limits": [
             "She helps you learn; she will not write work to submit as "
             "your own, invent a source, or help in a live exam",
             "Background decks are brain-enhanced when a brain is "
             "connected, template otherwise, and labelled either way",
+            "Material questions use only text Aanvi can read; scanned "
+            "PDFs need OCR, which is not bundled",
         ],
     },
     {
