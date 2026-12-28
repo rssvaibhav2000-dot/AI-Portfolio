@@ -6,9 +6,12 @@ shows one, and the student is told to open and check it.
 """
 
 import datetime
+import html
 import ipaddress
 import re
+import urllib.error
 import urllib.parse
+import urllib.request
 
 import study_materials
 
@@ -187,6 +190,75 @@ def search_latest(query, opener=None):
     if last_error is not None:
         raise last_error
     return []
+
+
+def fetch_source_date(url, opener=None, today=None):
+    """Read a public source page for its published date, if shown."""
+    from aanvi.browser_checks import validate_public_url, _ValidatingRedirect
+
+    today = today or datetime.date.today()
+    url = validate_public_url(url)
+    request = urllib.request.Request(
+        url, headers={"User-Agent": "Mozilla/5.0 (compatible; "
+                      "AanviStudy/1.0; personal study check; read only)",
+                      "Accept": "text/html"})
+    open_url = opener or urllib.request.build_opener(
+        _ValidatingRedirect()).open
+    with open_url(request, timeout=8) as response:
+        final = response.geturl()
+        validate_public_url(final)
+        raw = response.read(256 * 1024 + 1)[:256 * 1024]
+    markup = raw.decode("utf-8", "replace")
+    patterns = (
+        r"<meta[^>]+(?:property|name)=[\"'](?:article:published_time|"
+        r"date|dc\.date|publishdate|pubdate)[\"'][^>]+content=[\"']"
+        r"([^\"']+)[\"']",
+        r"<meta[^>]+content=[\"']([^\"']+)[\"'][^>]+(?:property|name)="
+        r"[\"'](?:article:published_time|date|dc\.date|publishdate|"
+        r"pubdate)[\"']",
+        r"[\"']datePublished[\"']\s*:\s*[\"']([^\"']+)[\"']",
+        r"<time[^>]+datetime=[\"']([^\"']+)[\"']",
+    )
+    for pattern in patterns:
+        match = re.search(pattern, markup, re.I)
+        if not match:
+            continue
+        value = html.unescape(match[1]).strip()
+        date = None
+        iso = re.search(r"(20\d{2})-(\d{1,2})-(\d{1,2})", value)
+        if iso:
+            try:
+                date = datetime.date(*map(int, iso.groups()))
+            except ValueError:
+                date = None
+        if date is None:
+            parsed = parse_date(value, today=today)
+            date = (datetime.date.fromisoformat(parsed)
+                    if parsed else None)
+        if date and date <= today + datetime.timedelta(days=1):
+            return date.isoformat()
+    return None
+
+
+def enrich_source_dates(sources, fetch_fn=None, today=None):
+    """Fill missing dates from source pages. Failures stay undated."""
+    today = today or datetime.date.today()
+    finder = fetch_fn or fetch_source_date
+    for source in sources[:6]:
+        if source.get("date"):
+            continue
+        try:
+            date = finder(source["url"], today=today)
+        except Exception:
+            date = None
+        if date:
+            source["date"] = date
+            source["date_label"] = display_date(date)
+    sources.sort(key=lambda item: (item["date"] is None,
+                                   -(datetime.date.fromisoformat(
+                                       item["date"]).toordinal()
+                                     if item["date"] else 0)))
+    return sources
 
 
 def material_side(material):
@@ -444,7 +516,7 @@ def assignment_support(assignment, material, sources, comparison,
 
 
 def bring_up_to_date(topic="", material=None, assignment=None,
-                     search_fn=None, today=None):
+                     search_fn=None, fetch_fn=None, today=None):
     today = today or datetime.date.today()
     topic = topic_for(material, topic, assignment)
     if not topic:
@@ -455,6 +527,9 @@ def bring_up_to_date(topic="", material=None, assignment=None,
     try:
         finder = search_fn or search_latest
         sources = normalise_sources(finder(topic), today=today)
+        if search_fn is None or fetch_fn is not None:
+            sources = enrich_source_dates(
+                sources, fetch_fn=fetch_fn, today=today)
     except Exception as exc:
         sources = []
         status = "offline"

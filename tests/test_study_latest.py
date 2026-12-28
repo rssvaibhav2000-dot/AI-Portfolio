@@ -88,6 +88,19 @@ class LatestEngineTest(unittest.TestCase):
                             for item in web))
         self.assertIn("Check the source", result["note"])
 
+    def test_missing_dates_can_come_from_source_pages(self):
+        result = study_latest.bring_up_to_date(
+            "photosynthesis", today=TODAY,
+            search_fn=lambda topic: [{
+                "title": "Undated in snippet",
+                "url": "https://example.org/story",
+                "snippet": "A new result about leaves and light.",
+            }],
+            fetch_fn=lambda url, today=None: "2026-12-27")
+        self.assertEqual(result["latest_web"][0]["date"], "2026-12-27")
+        self.assertEqual(result["latest_web"][0]["date_label"],
+                         "27 Dec 2026")
+
     def test_assignment_outline_flags_and_citations(self):
         assignment = {"id": 7, "title": "Plant energy essay",
                       "subject": "Biology", "kind": "essay"}
