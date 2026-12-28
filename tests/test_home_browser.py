@@ -215,14 +215,15 @@ class TestApiAndInstall(unittest.TestCase):
         for marker in ("Talk to Aanvi", "Daily brief", "Reminders",
                        "BROWSER", "Background checks",
                        "Install Aanvi on this phone",
-                       "Deploy my free Aanvi",
-                       "render.com/deploy?repo=",
+                       "SnapDeploy link comes after live checks",
                        "beforeinstallprompt",
                        "Add to Home Screen",
                        "No login, buying or sending"):
             self.assertIn(marker, INDEX_HTML, marker)
         # no always-listening claim, no credential fields in browser
         self.assertNotIn("always listening", INDEX_HTML.lower())
+        self.assertNotIn("render.com", INDEX_HTML.lower())
+        self.assertNotIn("onrender.com", INDEX_HTML.lower())
 
 
 if __name__ == "__main__":

@@ -209,13 +209,16 @@ class TestFreeCloudDocs(unittest.TestCase):
     def test_docs_and_deploy_files_exist_and_are_honest(self):
         root = os.path.join(os.path.dirname(__file__), "..")
         for name in ("docs/OFFLINE-AND-DEVICES.md", "docs/FREE-CLOUD.md",
-                     "Dockerfile", "render.yaml"):
+                     "Dockerfile"):
             self.assertTrue(os.path.exists(os.path.join(root, name)), name)
+        self.assertFalse(os.path.exists(os.path.join(root, "render.yaml")))
         with open(os.path.join(root, "docs/FREE-CLOUD.md"),
                   encoding="utf-8") as handle:
             cloud = handle.read()
         self.assertIn("Oracle", cloud)
-        self.assertIn("loses local filesystem", cloud)  # Render honesty
+        self.assertIn("SnapDeploy", cloud)
+        self.assertIn("only once deployment is done", cloud)
+        self.assertNotIn("Render", cloud)
         self.assertIn("Tailscale", cloud)
         with open(os.path.join(root, "Dockerfile"), encoding="utf-8") as h:
             self.assertIn("/health", h.read())

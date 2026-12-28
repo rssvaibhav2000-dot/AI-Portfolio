@@ -7,10 +7,8 @@ Your profile keeps your day separate from everyone else.
 
 ## Open on your phone
 
-The permanent shareable link will sit here once hosting is verified live.
-Until then, use the deploy button below or run it locally. No fake link. No card.
-
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio)
+SnapDeploy link will sit here once deployment is done and verified.
+Until then, run it locally. No fake link. No card.
 
 1. Open the link on your phone.
 2. Create your profile. That is the first screen.
@@ -39,8 +37,8 @@ Real screens from the running app. Login first. Then all 14 modules.
 
 ## Try the demo (2 minutes)
 
-1. **No code:** tap the deploy button above, open your address,
-   install on your phone.
+1. **No code:** open the verified SnapDeploy link above once it is
+   added, then install on your phone.
 2. **Local:** `python3 server.py`, open http://127.0.0.1:8765,
    click **Try with sample data** (or open `/?demo`).
 3. Talk: tap **Talk to Aanvi** and say *"remind me to call mum
@@ -260,7 +258,7 @@ Closing the app no longer wipes your day — guests included.
 | Personal warm learning (name/tone/length/interests, greeting, chat) | real, local, transparent + erasable |
 | Emotional voice | real, browser voices + feeling-based pace/pitch/pauses |
 | Offline PWA + queued sync, multi-device guides | real; installable, shell cached, API never cached |
-| Free cloud always-on | documented + Docker; Oracle/Tailscale route, Render demo wipes data on sleep |
+| Free cloud | Docker ready; SnapDeploy link added only after live checks pass |
 | Voice in/out | real, browser-native; recognition may use the browser vendor's service |
 | Local LLM | optional connector to your own Ollama/LM Studio; no model bundled |
 | Login/profile + sync | real, local profiles; sync is a file you move, no cloud |
@@ -273,7 +271,7 @@ Closing the app no longer wipes your day — guests included.
 | STUDY mode + background PPT/DOC prep | real; material plans, tests, latest dated web sources for study and assignments, template offline, brain enhanced with a key; snippets checked at source, no invented citations |
 | LEARN languages A1-C2 talk-teach | real phrase packs + curriculum; brain for rich any-language lessons |
 | Background scheduled checks | real, read-only public pages; no JS/login; server must be awake |
-| One-click deploy + phone install | Render button + PWA install; free tier sleeps/can lose files |
+| Phone install | PWA install from the verified SnapDeploy link once added |
 | Glasses, calls, device control | mock/roadmap, not claimed |
 
 Nothing sends, pays, locates or records. Voice recognition is the one

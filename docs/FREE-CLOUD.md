@@ -9,13 +9,8 @@ with no premium tier. This is achievable — with honest trade-offs.
   learned profile would live on the host's disk. Only do this if
   you accept that, always use a strong profile password, and keep
   downloading your data file (PROFILE) as your own backup.
-- **Some free tiers sleep and wipe local files.** Render's free web
-  service spins down after 15 minutes idle, takes about a minute to
-  wake, and *loses local filesystem changes (including SQLite) on
-  every spin-down/restart/redeploy* (Render docs, checked Dec 2026:
-  https://render.com/docs/free). That makes Render free fine for a
-  demo, **wrong for your real Aanvi** unless you re-import your
-  data file after each wake.
+- **Some free tiers sleep and may not keep local files.** Keep your
+  data file backup. Reimport it if a host restart loses local data.
 - **Hugging Face Spaces**: free accounts can no longer create
   Docker/Gradio compute Spaces (paid plan required; static Spaces
   stay free) — checked Dec 2026. Not a free home for this server.
@@ -82,12 +77,13 @@ mainstream free tier that fits a personal always-on Aanvi
 6. Back up weekly: PROFILE → **Download my data**, keep the file
    somewhere that is not the server.
 
-## Quick demo route: Render free (data will not persist)
+## SnapDeploy route
 
-`render.yaml` in this repo deploys the Docker image as a free web
-service. Use it to *show* Aanvi, not to live in her: sleep after
-15 minutes idle, ~1 minute wake, local data lost on spin-down.
-Import your data file after waking if you must.
+SnapDeploy is the chosen free host. The public link goes in the
+README only once deployment is done, ready and verified.
+
+The repo `Dockerfile` is the deploy unit. Keep your data file backup.
+Free hosting can sleep and may not keep local files.
 
 ## Docker anywhere
 
@@ -106,4 +102,4 @@ profile password.
 | Local + PWA + offline queue | €0 | No (queue syncs later) | Yes, your disk | Most |
 | Home Wi-Fi / Tailscale to Mac | €0 | No | Yes, your disk | High |
 | Oracle Always Free + Tailscale | €0 | **Yes** | **Yes, server disk** | High, but cloud disk |
-| Render free | €0 | Wakes in ~1 min | **No — wiped on sleep** | Cloud disk, demo only |
+| SnapDeploy free | €0 | Link after live checks | Keep data backup | Cloud host |

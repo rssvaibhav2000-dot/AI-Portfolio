@@ -1053,7 +1053,7 @@ $("#installBtn").onclick = async () => {
   else if(/iphone|ipad/i.test(navigator.userAgent))
     note.innerHTML = "iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>. Apple allows no one tap install button: that is the whole install, no code.";
   else if(location.protocol !== "https:" && !/^(localhost|127\.)/.test(location.hostname))
-    note.innerHTML = "Install needs <b>HTTPS</b>. Use PROFILE to deploy free.";
+    note.innerHTML = "Install needs <b>HTTPS</b>. Use the verified SnapDeploy link once added.";
   else note.textContent = "Browser menu → Install app puts Aanvi on your home screen. No terminal, no code.";
 })();
 $("#tAddGo").onclick = async () => { if(!$("#tAdd").value.trim()) return;
@@ -3754,14 +3754,12 @@ $("#body-profile").innerHTML = `
   <div class="grid" id="brainGrid" style="margin-top:12px"></div></div>
  <div class="card"><h3>📲 Get Aanvi on your phone <span>no terminal, no code</span></h3>
   <p class="muted small"><b>Have an address?</b> Open it, then install or add to home screen.</p>
-  <p class="muted small"><b>Starting fresh?</b> Deploy once for your address.</p>
-  <div class="row"><a href="https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio"
-   target="_blank" rel="noopener"><button class="primary" type="button">🚀 Deploy my free Aanvi</button></a>
-  <button id="shareAanvi">Share this page</button></div>
+  <p class="muted small"><b>Starting fresh?</b> SnapDeploy link comes after live checks.</p>
+  <div class="row"><button id="shareAanvi">Share this page</button></div>
   <ol class="install-steps muted small">
-   <li>Tap deploy, sign in with GitHub, tap <b>Apply</b>. No code, no terminal.</li>
-   <li>Wait for your address (…onrender.com), open it on your phone.</li>
-   <li>Install as above, create your profile with a strong password.</li>
+   <li>Open the verified link on your phone.</li>
+   <li>Create your profile. That is the first screen.</li>
+   <li>Install or add to home screen.</li>
   </ol>
   <p class="muted small">Free hosting can sleep and lose files.</p></div>
  <div class="card"><h3>Every device, even offline</h3>

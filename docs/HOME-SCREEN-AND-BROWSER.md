@@ -2,26 +2,20 @@
 
 No terminal. No code. This is the whole install.
 
-## Get your Aanvi address (one free deploy)
+## Get your Aanvi address
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio)
+SnapDeploy link will sit in the README once deployment is done and
+verified. No fake link before then.
 
-1. Tap the deploy button, sign in with GitHub, tap **Apply**.
-2. Wait for your address (`…onrender.com`) and open it on your phone.
-3. Install (below), then create your profile with a strong password.
+1. Open the verified link on your phone.
+2. Create your profile. That is the first screen.
+3. Install below.
 
-**Honest limit:** Render's free tier sleeps after ~15 idle minutes
-and can lose local files on restart/redeploy. It is perfect to try
-Aanvi and to get the one-tap phone install; it is not her forever
-home. For always-on with data kept, use the free Oracle + Tailscale
-route in [FREE-CLOUD.md](FREE-CLOUD.md), or run her on your own
-computer. Your data file (PROFILE → *Download my data*) moves
-everything between homes; nothing is trapped.
+**Honest limit:** free hosting can sleep. Keep your data file safe.
+PROFILE, then *Download my data*. It moves everything between homes.
 
-Already running Aanvi somewhere? Skip the deploy — just open that
-address on the phone. One-tap install needs **HTTPS** (or
-localhost): browsers refuse to install apps from plain local-network
-addresses, though a home-screen shortcut still works there.
+Already running Aanvi somewhere? Open that address on the phone.
+Install needs **HTTPS** or localhost.
 
 ## Install on the phone
 
