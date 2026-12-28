@@ -79,8 +79,8 @@ mainstream free tier that fits a personal always-on Aanvi
 
 ## SnapDeploy route
 
-SnapDeploy is the chosen free host. The public link goes in the
-README only once deployment is done, ready and verified.
+SnapDeploy is the free host. Live link: https://aanvi-master-ac7b6.containers.snapdeploy.app/
+Checked live: health ok, profile first, all 14 modules.
 
 The repo `Dockerfile` is the deploy unit. Keep your data file backup.
 Free hosting can sleep and may not keep local files.
@@ -102,4 +102,4 @@ profile password.
 | Local + PWA + offline queue | €0 | No (queue syncs later) | Yes, your disk | Most |
 | Home Wi-Fi / Tailscale to Mac | €0 | No | Yes, your disk | High |
 | Oracle Always Free + Tailscale | €0 | **Yes** | **Yes, server disk** | High, but cloud disk |
-| SnapDeploy free | €0 | Link after live checks | Keep data backup | Cloud host |
+| SnapDeploy free | €0 | Live, can sleep when idle | Keep data backup | Cloud host |

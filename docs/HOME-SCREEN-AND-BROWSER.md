@@ -4,10 +4,9 @@ No terminal. No code. This is the whole install.
 
 ## Get your Aanvi address
 
-SnapDeploy link will sit in the README once deployment is done and
-verified. No fake link before then.
+Live link: https://aanvi-master-ac7b6.containers.snapdeploy.app/
 
-1. Open the verified link on your phone.
+1. Open the link on your phone.
 2. Create your profile. That is the first screen.
 3. Install below.
 

@@ -217,7 +217,8 @@ class TestFreeCloudDocs(unittest.TestCase):
             cloud = handle.read()
         self.assertIn("Oracle", cloud)
         self.assertIn("SnapDeploy", cloud)
-        self.assertIn("only once deployment is done", cloud)
+        self.assertIn("aanvi-master-ac7b6.containers.snapdeploy.app", cloud)
+        self.assertIn("Checked live", cloud)
         self.assertNotIn("Render", cloud)
         self.assertIn("Tailscale", cloud)
         with open(os.path.join(root, "Dockerfile"), encoding="utf-8") as h:

@@ -68,6 +68,7 @@ or LM Studio on this machine); without it the rule router answers.
 import json
 import os
 import threading
+import time
 import urllib.parse
 from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -1568,7 +1569,16 @@ def _study_api(agent, data, ctx):
 
 
 def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
-                llm=None, data_dir=None, background_checks=False):
+                llm=None, data_dir=None, background_checks=False,
+                require_auth=None):
+    # Hosted beyond this device (Docker / SnapDeploy bind 0.0.0.0):
+    # guest workspace is off, a profile is required for every API.
+    # Local loopback keeps the easy guest try-out.
+    if require_auth is None:
+        require_auth = (
+            os.environ.get("AANVI_REQUIRE_AUTH", "").lower()
+            in ("1", "true", "yes")
+            or host not in ("127.0.0.1", "localhost", "::1"))
     """Build (but do not start) the demo server; port 0 picks a free one.
 
     Guests share one agent; each logged-in profile gets its own agent
@@ -1583,6 +1593,7 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
     managers = {}
     brain_stores = {}
     lock = threading.Lock()
+    auth_attempts = {}
 
     def brains_for(profile):
         name = profile["username"] if profile else "guest"
@@ -1611,6 +1622,44 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
         return agents[username]
 
     class Handler(BaseHTTPRequestHandler):
+        def end_headers(self):
+            # Every response, including downloads and redirects.
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Referrer-Policy", "same-origin")
+            self.send_header(
+                "Permissions-Policy",
+                "camera=(self), microphone=(self), geolocation=()")
+            if self.headers.get("X-Forwarded-Proto", "") == "https":
+                self.send_header(
+                    "Strict-Transport-Security",
+                    "max-age=31536000; includeSubDomains")
+            super().end_headers()
+
+        def _origin_ok(self):
+            origin = self.headers.get("Origin", "")
+            if not origin:
+                return True
+            return urlsplit(origin).netloc == self.headers.get("Host", "")
+
+        def _auth_gate(self, profile):
+            """True when this request may proceed."""
+            if require_auth and not profile:
+                self._send_json(
+                    401, {"error": "create a profile or log in first"})
+                return False
+            return True
+
+        def _rate_limited(self, key, limit, window=600):
+            now = time.time()
+            hits = [t for t in auth_attempts.get(key, [])
+                    if now - t < window]
+            auth_attempts[key] = hits
+            return len(hits) >= limit
+
+        def _record_attempt(self, key):
+            auth_attempts.setdefault(key, []).append(time.time())
+
         def _send(self, status, body, content_type, cookie=None):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
@@ -1625,8 +1674,11 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             if isinstance(payload, dict):
                 token = payload.pop("_set_cookie", None)
                 if token:
+                    secure = ("; Secure" if self.headers.get(
+                        "X-Forwarded-Proto", "") == "https" else "")
                     cookie = (f"aanvi_session={token}; HttpOnly; "
-                              "SameSite=Lax; Path=/; Max-Age=604800")
+                              "SameSite=Lax; Path=/; Max-Age=604800"
+                              + secure)
                 elif payload.pop("_clear_cookie", None):
                     cookie = ("aanvi_session=; HttpOnly; SameSite=Lax; "
                               "Path=/; Max-Age=0")
@@ -1659,6 +1711,8 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     with lock:
                         profile = profiles.profile_for_token(
                             self._token())
+                        if not self._auth_gate(profile):
+                            return
                         manager = connectors_for(profile)
                         if path.endswith("/start"):
                             url = manager.oauth_start_url(
@@ -1700,6 +1754,8 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 with lock:
                     profile = profiles.profile_for_token(
                         self._token())
+                    if not self._auth_gate(profile):
+                        return
                     agent = agent_for(profile)
                     if query.get("paper"):
                         import study_materials
@@ -1787,6 +1843,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 self._send_json(404, {"error": "not found"})
 
         def do_POST(self):
+            if not self._origin_ok():
+                self._send_json(403, {"error": "bad origin"})
+                return
             path = self.path.split("?", 1)[0]
             if path != "/command" and not path.startswith("/api/"):
                 self._send_json(404, {"error": "not found"})
@@ -1803,8 +1862,11 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 query = parse_qs(urlsplit(self.path).query)
                 try:
                     with lock:
-                        upload_agent = agent_for(
-                            profiles.profile_for_token(self._token()))
+                        upload_profile = profiles.profile_for_token(
+                            self._token())
+                        if not self._auth_gate(upload_profile):
+                            return
+                        upload_agent = agent_for(upload_profile)
                         raw = self.rfile.read(length)
                         if path == "/api/study/upload":
                             result = handle_study_upload(
@@ -1843,6 +1905,23 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 with lock:  # serialized: profiles/agents stay consistent
                     token = self._token()
                     profile = profiles.profile_for_token(token)
+                    is_auth = path == "/api/auth" and data.get(
+                        "action") in ("register", "login", "logout", "me")
+                    if not is_auth and not self._auth_gate(profile):
+                        return
+                    if path == "/api/auth" and data.get("action") in (
+                            "register", "login"):
+                        ip = self.client_address[0]
+                        key = (data["action"], ip,
+                               "" if data["action"] == "register" else
+                               str(data.get("username", "")).lower())
+                        limit = 5 if data["action"] == "register" else 10
+                        if self._rate_limited(key, limit):
+                            self._send_json(
+                                429, {"error": "too many tries, "
+                                               "wait a few minutes"})
+                            return
+                        self._record_attempt(key)
                     agent = agent_for(profile)
                     # Joined partner: NEAR reads/writes the shared
                     # (inviter's) space; everything else stays theirs.

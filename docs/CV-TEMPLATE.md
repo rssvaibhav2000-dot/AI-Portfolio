@@ -1,6 +1,7 @@
 # Sai Sri Vaibhav
 Berlin · rssvaibhav2000@gmail.com · +49 1521 6085489
 linkedin.com/in/rssvaibhav · github.com/rssvaibhav2000-dot/AI-Portfolio
+Live: https://aanvi-master-ac7b6.containers.snapdeploy.app/
 
 ## AI portfolio
 Aanvi Master. 14 working modules. Talk or type in every module.
@@ -12,7 +13,7 @@ inside one personal agent. Profile first login. Personal memory.
 Study material upload with quiz, weak topic restudy and latest dated
 web sources. NEAR partner invite and watch together. BUYWISE shop
 search with delivered totals. FINTRACE statement checks.
-Python standard library. 286 tests. Honest limits in the README.
+Python standard library. 290 tests. Honest limits in the README.
 No claimed users. No claimed revenue.
 
 ## Experience

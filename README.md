@@ -7,8 +7,9 @@ Your profile keeps your day separate from everyone else.
 
 ## Open on your phone
 
-SnapDeploy link will sit here once deployment is done and verified.
-Until then, run it locally. No fake link. No card.
+**Open Aanvi Master:** https://aanvi-master-ac7b6.containers.snapdeploy.app/
+
+Live and checked. Health ok. Profile first. All 14 modules.
 
 1. Open the link on your phone.
 2. Create your profile. That is the first screen.
@@ -25,7 +26,7 @@ Mac, Windows or Linux. Same link. Same profile first screen.
 
 ### Mac
 
-1. Open the permanent link in Safari or Chrome.
+1. Open https://aanvi-master-ac7b6.containers.snapdeploy.app/ in Safari or Chrome.
 2. Create your profile. That is the first screen.
 3. Safari: File, then Add to Dock, if offered.
 4. Chrome: Install Aanvi, if offered.
@@ -33,7 +34,7 @@ Mac, Windows or Linux. Same link. Same profile first screen.
 
 ### Windows
 
-1. Open the permanent link in Chrome or Edge.
+1. Open https://aanvi-master-ac7b6.containers.snapdeploy.app/ in Chrome or Edge.
 2. Create your profile. That is the first screen.
 3. Click Install Aanvi in the address bar, if offered.
 4. Pin her to the taskbar or Start menu.
@@ -41,7 +42,7 @@ Mac, Windows or Linux. Same link. Same profile first screen.
 
 ### Linux
 
-1. Open the permanent link in Chrome or Chromium.
+1. Open https://aanvi-master-ac7b6.containers.snapdeploy.app/ in Chrome or Chromium.
 2. Create your profile. That is the first screen.
 3. Click Install Aanvi in the address bar, if offered.
 4. Pin her to your dock or app menu.
@@ -108,8 +109,7 @@ Real screens from the running app. Login first. Then all 14 modules.
 
 ## Try the demo (2 minutes)
 
-1. **No code:** open the verified SnapDeploy link above once it is
-   added, then install on your phone.
+1. **No code:** open https://aanvi-master-ac7b6.containers.snapdeploy.app/ then install on your phone.
 2. **Local:** `python3 server.py`, open http://127.0.0.1:8765,
    click **Try with sample data** (or open `/?demo`).
 3. Talk: tap **Talk to Aanvi** and say *"remind me to call mum
@@ -245,7 +245,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 286 tests
+python3 -m unittest discover -s tests -v   # 290 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -310,6 +310,9 @@ Closing the app no longer wipes your day — guests included.
     an explicit choice on that screen; the guest space is shared on that
     Aanvi, so a profile is the private route. Returning profiles and
     chosen guests go straight in; logging out brings the screen back.
+    On a hosted link guest use is off at the server, not only on screen:
+    a profile is required for every API, with login try limits, secure
+    cookie on HTTPS, cross site post block and safety headers.
   - *Sync*: export one JSON file (memories, tasks, lists, ledger, NEAR)
     and import it on any other device — merge, duplicates skipped,
     nothing wiped. File-based by design; there is no cloud account.
@@ -329,7 +332,7 @@ Closing the app no longer wipes your day — guests included.
 | Personal warm learning (name/tone/length/interests, greeting, chat) | real, local, transparent + erasable |
 | Emotional voice | real, browser voices + feeling-based pace/pitch/pauses |
 | Offline PWA + queued sync, multi-device guides | real; installable, shell cached, API never cached |
-| Free cloud | Docker ready; SnapDeploy link added only after live checks pass |
+| Free cloud | Live on SnapDeploy free, checked |
 | Voice in/out | real, browser-native; recognition may use the browser vendor's service |
 | Local LLM | optional connector to your own Ollama/LM Studio; no model bundled |
 | Login/profile + sync | real, local profiles; sync is a file you move, no cloud |
@@ -342,7 +345,7 @@ Closing the app no longer wipes your day — guests included.
 | STUDY mode + background PPT/DOC prep | real; material plans, tests, latest dated web sources for study and assignments, template offline, brain enhanced with a key; snippets checked at source, no invented citations |
 | LEARN languages A1-C2 talk-teach | real phrase packs + curriculum; brain for rich any-language lessons |
 | Background scheduled checks | real, read-only public pages; no JS/login; server must be awake |
-| Phone install | PWA install from the verified SnapDeploy link once added |
+| Phone install | PWA install from the live SnapDeploy link |
 | Glasses, calls, device control | mock/roadmap, not claimed |
 
 Nothing sends, pays, locates or records. Voice recognition is the one
