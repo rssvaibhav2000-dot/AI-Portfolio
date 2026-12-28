@@ -466,7 +466,7 @@ pre,iframe,img,video{max-width:100%}
  .browser-frame{height:58dvh;min-height:320px}
  .bubble{max-width:92%}
  .onboarding{place-items:start center;padding:10px}
- .onboard-card{border-radius:24px}
+ .onboard-card{border-radius:24px;max-height:calc(100dvh - 20px);overflow-y:auto;-webkit-overflow-scrolling:touch}
  .onboard-scene{min-height:196px;padding:16px}
  .onboard-scene .orb{width:72px;height:72px;margin-bottom:30px}
  .orbit-ring.r1{width:150px;height:150px}
