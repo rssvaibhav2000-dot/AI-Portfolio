@@ -56,11 +56,20 @@ MODULES = [
             "Ask smarter: a fuller answer from a connected brain or a "
             "free local helper, grounded in what she remembers",
             "Works offline: words queue safely and sync when you return",
+            "Every module through her, no screen-switching: teach me "
+            "Spanish, compare prices, check amounts, share with "
+            "Partner, show my mail, quiz me — she does it in that "
+            "module and it lands in that module's history",
+            "One history per module: what she did there for you and "
+            "what you did on its screen, side by side, newest first; "
+            "ask history in near (or any module)",
         ],
         "examples": ["what can you do?",
                      "remember Berlin train platform nine",
-                     "add Oat Milk to Groceries",
-                     "request pay rent 500"],
+                     "teach me Spanish",
+                     "compare prices: Shop A 100 + 5 shipping, "
+                     "Shop B 90 + 20 shipping",
+                     "history in near"],
         "limits": [
             "Without a connected brain or local helper her replies are "
             "warm but rule-based, not a large language model",
@@ -443,7 +452,10 @@ def answer(module_id=None, name="", skills=None):
         lines.extend(skill_lines)
         spoken.append("Plus the skills you installed yourself in GROW.")
     closing = ("Ask me about any one of them, like “what can STUDY "
-               "do?”, or just say the example and I will do it.")
+               "do?”, or just say the example and I will do it — "
+               "no need to switch screens. Whatever I do lands in "
+               "that module's history, next to what you did there "
+               "yourself.")
     lines.append("\n" + closing)
     spoken.append(closing)
     return {

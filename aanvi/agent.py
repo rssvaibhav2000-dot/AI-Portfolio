@@ -180,6 +180,12 @@ class Aanvi:
         self.learn = {"language": "es", "level": "basic",
                       "goal": "travel", "xp": 0, "lessons_done": 0,
                       "words": 0, "last_day": None, "streak": 0}
+        # One usage history for the whole product: every module's
+        # actions land here tagged with their module, whether the
+        # user asked Aanvi or used that module's own screen. Each
+        # module then shows its slice as its history.
+        self.history = []
+        self.last_money = None  # last FINTRACE summary, for follow-ups
         self._next_id = 1
         self._load()
 
@@ -240,11 +246,17 @@ class Aanvi:
                 if isinstance(saved_study.get(key),
                               type(self.study[key])):
                     self.study[key] = saved_study[key]
+        self.history = [h for h in state.get("history", [])
+                        if isinstance(h, dict) and h.get("module")
+                        and h.get("summary")][-500:]
+        if isinstance(state.get("last_money"), dict):
+            self.last_money = state["last_money"]
         ids = [t.get("id", 0) for t in self.tasks] + \
               [e.get("id", 0) for e in self.ledger] + \
               [c.get("id", 0) for c in self.checks] + \
               [x.get("id", 0) for x in self.proposals] + \
               [x.get("id", 0) for x in self.skills] + \
+              [h.get("id", 0) for h in self.history] + \
               [i.get("id", 0) for i in self.near.items]
         self._next_id = max([i for i in ids if isinstance(i, int)],
                             default=0) + 1
@@ -265,6 +277,8 @@ class Aanvi:
             "persona": self.persona, "checks": self.checks,
             "proposals": self.proposals, "skills": self.skills,
             "study": self.study, "learn": self.learn,
+            "history": self.history[-500:],
+            "last_money": self.last_money,
         }
         tmp = self.state_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
@@ -277,6 +291,60 @@ class Aanvi:
 
     def close(self):
         self.memory.close()
+
+    # -- one history, every module --------------------------------------
+    # Aanvi is the front door to all fourteen modules: asking her
+    # does the thing in that module, no manual tab-switching needed.
+    # Whichever door the user came through -- talking to Aanvi or
+    # using a module's own screen -- the action is recorded here
+    # under that module, and that module's screen shows it as its
+    # history. ``via`` says which door: "aanvi", "direct" or
+    # "background" (scheduled checks, deck preparation).
+    MODULE_IDS = tuple(m["id"] for m in capabilities_mod.MODULES)
+
+    def record_history(self, module, action, summary, via="aanvi"):
+        """Append one usage entry under its module; returns it."""
+        module = str(module or "aanvi").lower()
+        if module not in self.MODULE_IDS:
+            module = "aanvi"
+        entry = {
+            "id": self._id(), "module": module,
+            "action": str(action or "use")[:60],
+            "summary": str(summary or "").strip()[:240],
+            "via": via if via in ("aanvi", "direct", "background")
+                   else "aanvi",
+            "when": datetime.datetime.now().isoformat(
+                timespec="minutes"),
+        }
+        if not entry["summary"]:
+            entry["summary"] = entry["action"].replace("_", " ")
+        self.history.append(entry)
+        self.history = self.history[-500:]
+        self.save()
+        return dict(entry)
+
+    def history_for(self, module=None, limit=30):
+        """Newest first; one module's slice, or everything."""
+        items = self.history
+        if module:
+            items = [h for h in items if h["module"] == module]
+        return [dict(h) for h in reversed(items[-int(limit):])]
+
+    def history_by_module(self, limit=12):
+        """{module_id: [entries newest first]} for every module."""
+        return {module: self.history_for(module, limit)
+                for module in self.MODULE_IDS}
+
+    def clear_history(self, module=None):
+        before = len(self.history)
+        if module:
+            self.history = [h for h in self.history
+                            if h["module"] != module]
+        else:
+            self.history = []
+        self.save()
+        return {"cleared": before - len(self.history),
+                "module": module or "all"}
 
     # -- helpers ---------------------------------------------------------
     def detect_language(self, text):
@@ -836,8 +904,518 @@ class Aanvi:
                 if result.get("reply"):
                     result["reply"] += (" (Noted — I'll remember: "
                                         + "; ".join(learned) + ".)")
+            # Every routed action lands in its module's history,
+            # so the module screen shows what Aanvi did there.
+            module = result.get("module") or self._module_for(
+                text, result)
+            result["module"] = module
+            if not result.get("error") \
+                    and not result.get("no_history"):
+                entry = self.record_history(
+                    module, result.get("history_action") or "ask",
+                    result.get("history_summary")
+                    or self._history_summary(text, result),
+                    via="aanvi")
+                result["history_entry"] = entry
         self.save()
         return result
+
+    @staticmethod
+    def _history_summary(text, result):
+        if result.get("stored") and result.get("text"):
+            return "Remembered: " + str(result["text"])[:140]
+        if "results" in result:
+            return (f"Recalled {len(result['results'])} "
+                    "memory(ies): " + str(text).strip()[:100])
+        reply = str(result.get("reply") or "").strip()
+        first = reply.split("\n")[0].strip()
+        if first and len(first) <= 160:
+            return first
+        return "Asked Aanvi: " + str(text).strip()[:140]
+
+    def _module_for(self, text, result):
+        """Which module an Aanvi-routed result belongs to."""
+        low = str(text).lower()
+        keys = result.keys()
+        if "capabilities" in keys:
+            asked = capabilities_mod.is_capability_question(text)
+            return asked or "aanvi"
+        if "browser" in keys or "check" in keys or "checks" in keys:
+            return "browser"
+        if "near" in keys or "date_plan" in keys or "movie" in keys:
+            return "near"
+        if "money" in keys:
+            return "fintrace"
+        if "ranked" in keys:
+            return "buywise"
+        if "card" in keys:
+            return "overlay"
+        if "lesson" in keys or "learn_state" in keys:
+            return "learn"
+        if "study_state" in keys or "quiz" in keys \
+                or "citation" in keys or "deck_job" in keys:
+            return "study"
+        if "proposal" in keys or "skills" in keys:
+            return "grow"
+        if "persona_view" in keys:
+            return "profile"
+        if "apps" in keys:
+            return "apps"
+        if "glossary" in keys:
+            return "worldlens"
+        if "today" in keys or "brief" in keys \
+                or "reminders" in keys or "tasks" in keys \
+                or "task" in keys or "lists" in keys \
+                or "ledger" in keys or "entry" in keys \
+                or "list_items" in keys:
+            return "today"
+        if result.get("stored") or result.get("duplicate") \
+                or "results" in keys or "memories" in keys:
+            return "glance"
+        if low.startswith(("remember", "recall", "summarize",
+                           "summarise")):
+            return "glance"
+        if low.startswith("translate"):
+            return "worldlens"
+        return "aanvi"
+
+    def _module_route(self, stripped, low):
+        """Every module, reachable by just asking Aanvi.
+
+        Returns a result dict (with ``module`` set) or None to fall
+        through to the classic router. The user never has to switch
+        to a module's screen first; the screen stays for detail and
+        shows this action in its history afterwards.
+        """
+        # -- history itself -------------------------------------------
+        hist = re.match(
+            r"(?:show )?(?:my )?history"
+            r"(?: (?:in|for|of) ([a-z]+))?$", low)
+        if hist:
+            module = hist[1]
+            if module and module not in self.MODULE_IDS:
+                return {"error": "Modules: "
+                        + ", ".join(self.MODULE_IDS)}
+            items = self.history_for(module, limit=15)
+            label = (module or "everything").upper()
+            return {"module": module or "aanvi", "no_history": True,
+                    "history_items": items,
+                    "reply": (f"{label} history: " + "; ".join(
+                        f"{h['summary']} ({h['via']}, "
+                        f"{h['when'].replace('T', ' ')})"
+                        for h in items) + "." if items else
+                        f"No {label} history yet — use it here or "
+                        "on its screen and it will show up.")}
+        # -- GLANCE extras ---------------------------------------------
+        if low.startswith(("summarize ", "summarise ")):
+            body = stripped.split(" ", 1)[1]
+            summary = self.memory.summarize(body)
+            return {"module": "glance", "summary": summary,
+                    "history_action": "summarize",
+                    "reply": "In short: " + summary}
+        if low in ("check conflicts", "check for conflicts",
+                   "contradictions", "memory conflicts"):
+            found = self.memory.contradictions()
+            return {"module": "glance", "contradictions": found,
+                    "history_action": "conflicts",
+                    "reply": (f"{len(found)} possible conflict(s) in "
+                              "your memories — GLANCE shows them side "
+                              "by side." if found else
+                              "No conflicting memories. GLANCE agrees "
+                              "with itself.")}
+        if low in ("my memories", "list memories", "show memories"):
+            items = self.memory.list_memories(limit=10)
+            return {"module": "glance", "memories": items,
+                    "history_action": "browse",
+                    "reply": ("Your latest memories: "
+                              + "; ".join(m["text"] for m in items)
+                              + "." if items else
+                              "No memories yet. Say: remember …")}
+        pin = re.match(r"(pin|unpin|forget) memory (\d+)$", low)
+        if pin:
+            try:
+                if pin[1] == "forget":
+                    gone = self.memory.delete(int(pin[2]))
+                    return {"module": "glance", "deleted": gone,
+                            "history_action": "forget",
+                            "reply": "Forgotten. It is gone from "
+                                     "GLANCE too."}
+                item = self.memory.set_pinned(
+                    int(pin[2]), pin[1] == "pin")
+                return {"module": "glance", "memory": item,
+                        "history_action": pin[1],
+                        "reply": ("Pinned: " if pin[1] == "pin"
+                                  else "Unpinned: ") + item["text"]}
+            except (ValueError, KeyError) as exc:
+                return {"module": "glance", "error": str(exc)}
+        # -- WORLDLENS: teach her a word --------------------------------
+        word = re.match(r"add word (.+?)\s*=\s*(.+)$", stripped, re.I)
+        if word:
+            key = word[1].strip().lower()
+            self.glossary[key] = word[2].strip()
+            self.save()
+            return {"module": "worldlens",
+                    "glossary": {key: self.glossary[key]},
+                    "history_action": "add_word",
+                    "reply": f"Learned: {key} = {self.glossary[key]}. "
+                             "WORLDLENS knows it now."}
+        # -- NEAR ---------------------------------------------------------
+        near = self._near_route(stripped, low)
+        if near is not None:
+            return near
+        # -- FINTRACE -----------------------------------------------------
+        money = self._money_route(stripped, low)
+        if money is not None:
+            return money
+        # -- BUYWISE --------------------------------------------------------
+        buy = re.match(
+            r"(?:compare prices?|buywise|which is cheaper)[: ]+(.+)$",
+            stripped, re.I)
+        if buy:
+            from .features import buywise as _buywise
+            offers = []
+            for part in re.split(r"[;,]", buy[1]):
+                m = re.match(
+                    r"\s*(.+?)\s+(\d+(?:[.,]\d+)?)"
+                    r"(?:\s*\+\s*(\d+(?:[.,]\d+)?)\s*(?:shipping|delivery)?)?\s*$",
+                    part, re.I)
+                if m:
+                    offers.append({
+                        "name": m[1].strip(),
+                        "price": float(m[2].replace(",", ".")),
+                        "shipping": float(
+                            (m[3] or "0").replace(",", "."))})
+            if len(offers) < 2:
+                return {"module": "buywise",
+                        "error": "Try: compare prices: Shop A 100 + 5 "
+                                 "shipping, Shop B 90 + 20 shipping"}
+            ranked = _buywise(offers)
+            best = ranked[0]
+            return {"module": "buywise", "ranked": ranked,
+                    "history_action": "compare",
+                    "history_summary":
+                        f"Compared {len(offers)} offers; best "
+                        f"{best['name']} at {best['total']}",
+                    "reply": "Cheapest delivered: "
+                             + "; ".join(
+                                 f"{o['name']} {o['total']}"
+                                 for o in ranked)
+                             + f". {best['name']} wins"
+                             + (f", saving {best['saves_vs_worst']}"
+                                if best.get("saves_vs_worst") else "")
+                             + ". BUYWISE has the full table."}
+        # -- OVERLAY --------------------------------------------------------
+        if low in ("overlay", "show overlay", "glance card",
+                   "make a card", "show my card", "card"):
+            from .features import overlay_card
+            day = self.today()
+            lines = [t["text"] for t in
+                     day["overdue"] + day["due_today"]][:4]
+            if day["approvals_waiting"]:
+                lines.append(f"{len(day['approvals_waiting'])} "
+                             "waiting for your OK")
+            if not lines:
+                lines = ["Nothing due. Enjoy the quiet."]
+            card = overlay_card("Today", lines)
+            return {"module": "overlay", "card": card,
+                    "history_action": "card",
+                    "reply": "Your card:\n" + card}
+        # -- PROFILE ----------------------------------------------------------
+        if low in ("my profile", "how do you know me",
+                   "what have you learned about me", "profile"):
+            view = persona_mod.public_profile(self.persona)
+            bits = [f"name {view['name']}" if view.get("name")
+                    else "no name yet",
+                    f"tone {view.get('tone', 'warm')}",
+                    f"answers {view.get('length', 'normal')}"]
+            if view.get("language_mix"):
+                bits.append("mixes " + view["language_mix"])
+            return {"module": "profile", "persona_view": view,
+                    "history_action": "view",
+                    "reply": "How I know you: " + ", ".join(bits)
+                             + ". PROFILE shows everything and lets "
+                               "you edit or erase it."}
+        # -- APPS (server completes this with the connector manager) -------
+        if re.match(r"(which apps|my apps|connected apps|apps|"
+                    r"show my (mail|email|calendar|files|designs)|"
+                    r"connect (gmail|calendar|drive|docs|outlook|"
+                    r"notion|github|canva|zoom|instagram|facebook|"
+                    r"tailscale|deepl|gumroad|chatgpt))\b", low):
+            return {"module": "apps", "apps_request": stripped,
+                    "history_action": "apps",
+                    "reply": "Your apps live in APPS — connect once "
+                             "there, then ask me to read them here."}
+        # -- GROW -------------------------------------------------------------
+        if low in ("my skills", "skills", "proposals",
+                   "my proposals", "grow"):
+            return {"module": "grow",
+                    "skills": [dict(s) for s in self.skills],
+                    "proposals": [dict(p) for p in self.proposals],
+                    "history_action": "view",
+                    "reply": (f"{len(self.skills)} installed skill(s), "
+                              f"{len(self.proposals)} proposal(s). "
+                              "GROW shows them for review.")}
+        grow_act = re.match(r"(install|reject) proposal (\d+)$", low)
+        if grow_act:
+            try:
+                if grow_act[1] == "install":
+                    skill = self.install_proposal(int(grow_act[2]))
+                    return {"module": "grow", "skill": skill,
+                            "history_action": "install",
+                            "reply": f"Installed: {skill['title']}. "
+                                     f"Say “{skill['trigger']} …” "
+                                     "any time."}
+                proposal = self.reject_proposal(int(grow_act[2]))
+                return {"module": "grow", "proposal": proposal,
+                        "history_action": "reject",
+                        "reply": f"Rejected: {proposal['title']}."}
+            except ValueError as exc:
+                return {"module": "grow", "error": str(exc)}
+        # -- LEARN progress / STUDY quiz & citations -------------------------
+        if low in ("learn progress", "my streak", "language progress"):
+            state = self.learn
+            return {"module": "learn", "learn_state": dict(state),
+                    "history_action": "progress",
+                    "reply": f"LEARN: {state['lessons_done']} lesson(s), "
+                             f"{state['xp']} XP, streak "
+                             f"{state['streak']} day(s), level "
+                             f"{state['level']}."}
+        if low in ("quiz me", "flashcards due", "study quiz",
+                   "my flashcards"):
+            import study as study_mod
+            today = _today().isoformat()
+            due = [c for c in self.study["flashcards"]
+                   if c.get("due", today) <= today]
+            quiz = study_mod.make_quiz(
+                self.study["flashcards"], 5,
+                seed=_today().toordinal())
+            return {"module": "study", "quiz": quiz,
+                    "history_action": "quiz",
+                    "reply": (f"{len(due)} flashcard(s) due. "
+                              "First question: "
+                              + (quiz[0]["front"] if quiz else
+                                 "make cards first — say: flashcard "
+                                 "Capital of Nepal? = Kathmandu")
+                              + " STUDY keeps score.")}
+        cite = re.match(r"cite (.+)$", stripped, re.I)
+        if cite:
+            import study as study_mod
+            parts = [p.strip() for p in cite[1].split("|")]
+            while len(parts) < 4:
+                parts.append("")
+            result = study_mod.citation(
+                "apa", parts[0], parts[1], parts[2], parts[3])
+            self.study["citations"].append(result)
+            self.save()
+            return {"module": "study", "citation": result,
+                    "history_action": "cite",
+                    "reply": "Citation: " + result["reference"]
+                             + " Saved in STUDY."}
+        deck = re.match(
+            r"(?:make|prepare|create) (?:a )?(ppt|presentation|deck|"
+            r"slides|doc|document)(?: about| on)? (.+)$",
+            stripped, re.I)
+        if deck:
+            # The server turns this into a background STUDY job;
+            # without a server it is recorded as a request.
+            return {"module": "study",
+                    "deck_request": {"kind": deck[1].lower(),
+                                     "prompt": deck[2].strip()},
+                    "history_action": "deck",
+                    "reply": f"Preparing your {deck[1]} about "
+                             f"{deck[2].strip()} in the background — "
+                             "STUDY will have it ready to download."}
+        return None
+
+    def _near_route(self, stripped, low):
+        """NEAR by voice: share, dates, movies, games, timeline."""
+        person = "Partner"
+        consent = re.match(
+            r"(?:allow|enable) sharing(?: with (.+))?$", low)
+        if consent:
+            who = (consent[1] or person).strip().title()
+            self.near.set_consent(who, True)
+            self.save()
+            return {"module": "near", "near": self.near.state(),
+                    "history_action": "consent",
+                    "reply": f"Sharing with {who} is on. NEAR is "
+                             "ready — say: share with "
+                             f"{who}: …"}
+        share = re.match(r"share with ([^:]+):\s*(.+)$",
+                         stripped, re.I)
+        if share:
+            who, text = share[1].strip().title(), share[2].strip()
+            result = self.near.share(who, "note", text)
+            self.save()
+            if result.get("shared"):
+                return {"module": "near", "near": self.near.state(),
+                        "history_action": "share",
+                        "history_summary": f"Shared with {who}: {text}",
+                        "reply": f"Shared with {who}. It is on your "
+                                 "NEAR timeline."}
+            return {"module": "near", "near": self.near.state(),
+                    "history_action": "share_blocked",
+                    "reply": f"{who} has not said yes to sharing yet, "
+                             "so I kept it private. Say: allow "
+                             f"sharing with {who} — only with their "
+                             "real OK."}
+        if low in ("near timeline", "what did we share",
+                   "our timeline", "near"):
+            items = self.near.timeline()
+            return {"module": "near", "near": self.near.state(),
+                    "history_action": "timeline",
+                    "reply": ("NEAR timeline: " + "; ".join(
+                        i["text"] for i in items[-5:]) + "."
+                        if items else
+                        "Nothing shared yet. Say: share with "
+                        "Partner: … (after they say yes).")}
+        plan = re.match(
+            r"plan (?:a )?date(?: with ([^:]+?))?(?:[: ]+)(.+)$",
+            stripped, re.I)
+        if plan and low.startswith("plan"):
+            who = (plan[1] or person).strip().title()
+            title, due = parse_due(plan[2].strip())
+            when = (due or _today().isoformat()) + "T19:00"
+            try:
+                result = self.near.plan_date(who, title, when)
+            except ValueError as exc:
+                return {"module": "near", "error": str(exc)}
+            self.save()
+            if result.get("shared") is False:
+                return {"module": "near", "near": self.near.state(),
+                        "history_action": "plan_blocked",
+                        "reply": f"{who} has not said yes to sharing "
+                                 "yet, so I did not plan it. Say: "
+                                 f"allow sharing with {who} — only "
+                                 "with their real OK."}
+            return {"module": "near", "date_plan": result,
+                    "near": self.near.state(),
+                    "history_action": "plan_date",
+                    "history_summary":
+                        f"Date planned with {who}: {title} ({when})",
+                    "reply": f"Date planned with {who}: {title}, "
+                             f"{when.replace('T', ' ')}. NEAR shows "
+                             "both cities and counts down."}
+        movie = re.match(r"add movie (.+)$", stripped, re.I)
+        if movie:
+            result = self.near.add_movie(person, movie[1].strip())
+            self.save()
+            if result.get("shared") is False:
+                return {"module": "near", "near": self.near.state(),
+                        "history_action": "movie_blocked",
+                        "reply": "Sharing is not on yet, so I kept "
+                                 "that private. Say: allow sharing "
+                                 "with Partner — only with their "
+                                 "real OK."}
+            return {"module": "near", "movie": result,
+                    "near": self.near.state(),
+                    "history_action": "movie_add",
+                    "reply": f"Added “{movie[1].strip()}” to your "
+                             "watch-together list in NEAR."}
+        if low in ("pick a movie", "movie pick", "what film tonight"):
+            pick = self.near.pick_movie(_today().toordinal())
+            return {"module": "near", "movie": pick,
+                    "near": self.near.state(),
+                    "history_action": "movie_pick",
+                    "reply": (f"Tonight: {pick['title']}."
+                              if pick else
+                              "No movies queued. Say: add movie …")}
+        game = re.match(r"create game (.+)$", stripped, re.I)
+        if game:
+            result = self.near.create_game(
+                person, game[1].strip(),
+                [{"question": "My comfort food?",
+                  "answer": "fill in together"},
+                 {"question": "A city we must visit together?",
+                  "answer": "fill in together"}])
+            self.save()
+            if result.get("shared") is False:
+                return {"module": "near", "near": self.near.state(),
+                        "history_action": "game_blocked",
+                        "reply": "Sharing is not on yet, so I did "
+                                 "not create it. Say: allow sharing "
+                                 "with Partner — only with their "
+                                 "real OK."}
+            return {"module": "near", "near": self.near.state(),
+                    "history_action": "game_create",
+                    "history_summary":
+                        f"Game created: {game[1].strip()}",
+                    "reply": f"Game created: “{game[1].strip()}”. "
+                             "Add your questions in NEAR and play "
+                             "together."}
+        return None
+
+    def _money_route(self, stripped, low):
+        """FINTRACE by voice: paste CSV, list amounts, follow-ups."""
+        if low in ("where did my money go", "money categories",
+                   "spending categories"):
+            if not self.last_money:
+                return {"module": "fintrace",
+                        "history_action": "categories",
+                        "reply": "No statement checked yet. Paste one: "
+                                 "check statement: then your CSV "
+                                 "lines — or upload it in FINTRACE."}
+            cats = self.last_money.get("categories") or {}
+            return {"module": "fintrace", "money": self.last_money,
+                    "history_action": "categories",
+                    "reply": "Where it went: " + "; ".join(
+                        f"{k} {v.get('total', v) if isinstance(v, dict) else v}"
+                        for k, v in list(cats.items())[:6]) + "."}
+        amounts = re.match(
+            r"(?:check amounts|fintrace amounts)[: ]+([\d\s,.;+-]+)$",
+            low)
+        csv_text = None
+        if amounts:
+            values = [v for v in re.split(r"[,\s;]+", amounts[1])
+                      if v]
+            csv_text = "date,description,amount\n" + "\n".join(
+                f"{_today().isoformat()},entry,{v}"
+                for i, v in enumerate(values))
+        else:
+            paste = re.match(
+                r"(?:check (?:my )?(?:statement|money|payments)|"
+                r"fintrace)[:\n ]+(.+)$", stripped, re.I | re.S)
+            if paste and ("," in paste[1] or "\n" in paste[1]):
+                csv_text = paste[1].strip()
+            elif low in ("check my money", "check statement",
+                         "fintrace", "check payments"):
+                return {"module": "fintrace",
+                        "history_action": "check",
+                        "reply": "Give me the numbers right here: "
+                                 "check amounts 10, 10, 5000 — or "
+                                 "paste CSV after “check statement:”, "
+                                 "or upload a PDF/CSV in FINTRACE. "
+                                 "It never leaves this device."}
+        if csv_text is None:
+            return None
+        try:
+            from fintrace.engine import FinTrace
+            trace = FinTrace.from_csv(csv_text)
+        except Exception as exc:
+            return {"module": "fintrace", "error":
+                    "I could not read those numbers. Try: check "
+                    f"amounts 10, 10, 5000. ({exc})"}
+        anomalies = trace.anomalies(10000)
+        summary = {"rows": len(trace.rows),
+                   "anomalies": anomalies,
+                   "categories": trace.categories(),
+                   "entities": trace.entities()}
+        self.last_money = summary
+        self.save()
+        flags = "; ".join(
+            f"line {a.get('line')}: "
+            + ", ".join(a.get("flags") or [])
+            for a in anomalies[:5])
+        return {"module": "fintrace", "money": summary,
+                "history_action": "check",
+                "history_summary":
+                    f"Checked {summary['rows']} entries, "
+                    f"{len(anomalies)} flag(s)",
+                "reply": f"Checked {summary['rows']} entries. "
+                         + (f"{len(anomalies)} thing(s) to look at: "
+                            f"{flags}. " if anomalies else
+                            "Nothing odd stood out. ")
+                         + "FINTRACE has the full report."}
 
     def _route(self, text):
         if not isinstance(text, str):
@@ -852,6 +1430,9 @@ class Aanvi:
                 skills=self.skills)
             return {"capabilities": found, "reply": found["reply"],
                     "spoken": found["spoken"]}
+        routed = self._module_route(stripped, low)
+        if routed is not None:
+            return routed
         if low.startswith("remember "):
             return self.memory.capture(stripped[len("remember "):])
         if low.startswith("recall "):
@@ -915,24 +1496,32 @@ class Aanvi:
             from .features import date_idea as _idea
             import datetime as _dt
             idea = _idea("cozy", _dt.date.today().toordinal())
-            return {"reply": f"Date idea: {idea}. Plan it in NEAR — "
-                             "pick a time and she shows both cities."}
+            return {"module": "near", "history_action": "date_idea",
+                    "reply": f"Date idea: {idea}. Say: plan date: "
+                             f"{idea} tomorrow — I'll put it in NEAR "
+                             "with both cities."}
         if low in ("daily prompt", "prompt", "question of the day"):
             from .features import daily_prompt as _prompt
-            return {"reply": "Today's prompt for you two: "
+            return {"module": "near",
+                    "history_action": "daily_prompt",
+                    "reply": "Today's prompt for you two: "
                              + _prompt()
-                             + " Answer it in NEAR, together."}
+                             + " Answer me here or in NEAR."}
         if low in ("would you rather", "game", "play a game"):
             from .features import would_you_rather as _wyr
             import datetime as _dt
             a, b = _wyr(_dt.date.today().toordinal())
-            return {"reply": f"Would you rather: {a} — or {b}? "
-                             "More games, and create your own, in NEAR."}
+            return {"module": "near", "history_action": "game",
+                    "reply": f"Would you rather: {a} — or {b}? "
+                             "Say create game … and I'll make your "
+                             "own in NEAR."}
         if re.search(r"\b(write|do|finish)\b.*\b(my|the)\b.*"
                      r"\b(essay|assignment|homework|thesis|exam)\b",
                      low) or "in the exam" in low:
             import study as study_mod
-            return {"reply": study_mod.integrity_reply(stripped)}
+            return {"module": "study",
+                    "history_action": "integrity",
+                    "reply": study_mod.integrity_reply(stripped)}
         learn_match = re.match(
             r"(?:teach me|learn|practice) ([a-z ]+)$", low)
         if learn_match:
@@ -945,22 +1534,36 @@ class Aanvi:
                 self.save()
                 lesson = learn_mod.lesson(
                     code, self.learn.get("level", "basic"))
-                first = (lesson["phrases"][0]["phrase"]
-                         if lesson["phrases"] else "")
-                return {"reply": f"Let's learn "
-                                 f"{lesson['language']} together. "
-                                 f"First: {first} Open LEARN and "
-                                 "talk with me there."}
+                phrases = "; ".join(
+                    f"{x['phrase']} = {x['meaning']}"
+                    for x in lesson["phrases"][:5])
+                return {"module": "learn", "lesson": lesson,
+                        "history_action": "lesson",
+                        "history_summary":
+                            f"{lesson['language']} lesson "
+                            f"({self.learn.get('level', 'basic')})",
+                        "reply": f"Let's learn "
+                                 f"{lesson['language']} together, "
+                                 f"right here. {phrases}. Say them "
+                                 "back to me — LEARN tracks your "
+                                 "streak and history."}
         if low.startswith("assignment "):
             title = stripped[len("assignment "):]
             body, due = parse_due(title)
+            import study as study_mod
             entry = {"id": self._id(), "title": body.strip(),
-                     "kind": "project", "due": due, "done_steps": []}
+                     "kind": "project", "due": due,
+                     "steps": study_mod.assignment_steps("project"),
+                     "done_steps": []}
             self.study["assignments"].append(entry)
             self.save()
-            return {"reply": f"Assignment planned: {entry['title']}"
+            return {"module": "study", "assignment": entry,
+                    "history_action": "assignment",
+                    "reply": f"Assignment planned: {entry['title']}"
                              + (f" due {due}" if due else "")
-                             + ". Steps are in STUDY."}
+                             + ". Steps: "
+                             + "; ".join(entry["steps"][:4])
+                             + ". STUDY tracks them."}
         if low.startswith("flashcard "):
             import study as study_mod
             cards = study_mod.flashcards_from_notes(
@@ -970,13 +1573,21 @@ class Aanvi:
                             due=_today().isoformat(), reviews=0)
                 self.study["flashcards"].append(card)
             self.save()
-            return {"reply": f"Made {len(cards)} flashcard(s). "
-                             "Practise in STUDY."}
+            return {"module": "study",
+                    "history_action": "flashcards",
+                    "reply": f"Made {len(cards)} flashcard(s). "
+                             "Say quiz me and we practise right "
+                             "here; STUDY keeps the schedule."}
         if low in ("study plan", "exam plan"):
-            return {"reply": "Open STUDY for your plan: learn, "
-                             "recall, timed practice, rest. "
-                             "Tell me the exam date and I'll "
-                             "count the days with you."}
+            import study as study_mod
+            plan = study_mod.study_plan(7, 50)
+            return {"module": "study", "study_state": plan,
+                    "history_action": "plan",
+                    "reply": "Your 7-day plan: "
+                             + "; ".join(
+                                 f"day {d['day']}: {d['focus']}"
+                                 for d in plan[:4])
+                             + ". STUDY has the full planner."}
         if re.match(r"(i wish|add feature|feature request|"
                     r"build yourself|learn to)\b", low):
             proposal = self.request_feature(stripped)

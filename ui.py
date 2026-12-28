@@ -225,6 +225,13 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .install-steps{margin:8px 0;padding-left:20px}
 .install-steps li{margin:5px 0}
 /* what can you do: capability cards */
+.history-card{margin-top:16px}
+.history-list{list-style:none;margin:0;padding:0}
+.history-list li{display:flex;gap:8px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line)}
+.history-list li:last-child{border-bottom:none}
+.history-list .grow{flex:1}
+.via{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.via.aanvi{color:var(--accent);border-color:var(--accent)}
 .caps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:14px}
 .cap-card{background:linear-gradient(165deg,rgba(28,36,60,.82),rgba(16,21,38,.78));
  border:1px solid var(--line);border-radius:var(--radius);padding:18px}
@@ -270,7 +277,7 @@ const MODULES = [
  {id:"today", name:"TODAY", tag:"your day at a glance",
   blurb:"Tap Talk and just speak — reminders, memories, lists, browser, your daily brief. Everything else is one tap below."},
  {id:"aanvi", name:"AANVI", tag:"your assistant",
-  blurb:"Just ask in plain words. Try: remember …, recall …, add task …, add Oat Milk to Groceries."},
+  blurb:"Just ask in plain words — every module answers through her, no switching screens: remember …, teach me Spanish, compare prices …, share with Partner: …, check amounts …, show my mail. Each module keeps the history of what she did there."},
  {id:"browser", name:"BROWSER", tag:"the web, inside Aanvi",
   blurb:"Open sites and search without leaving Aanvi — or just say \u201copen youtube.com\u201d / \u201csearch web for trains\u201d while talking. She can also watch a public page for you in the background and tell you when something appears. Read-only: she never logs in, buys, books or sends anything alone."},
  {id:"glance", name:"GLANCE", tag:"your memory",
@@ -365,8 +372,36 @@ MODULES.forEach(m => {
   s.className = "panel"; s.id = "panel-" + m.id;
   s.setAttribute("role", "tabpanel");
   s.setAttribute("aria-labelledby", "tab-" + m.id);
-  s.innerHTML = `<div class="hero"><h2>${m.name} <span class="muted" style="font-size:15px">· ${m.tag}</span></h2><p>${m.blurb}</p></div><div id="body-${m.id}"></div>`;
+  s.innerHTML = `<div class="hero"><h2>${m.name} <span class="muted" style="font-size:15px">· ${m.tag}</span></h2><p>${m.blurb}</p></div><div id="body-${m.id}"></div>
+  <div class="card history-card"><h3>🕘 ${m.name} history <span>everything done here — asked through Aanvi, or done on this screen</span></h3>
+  <div class="out" id="history-${m.id}"><p class="muted">Nothing yet. Ask Aanvi, or use this screen — it will show up here.</p></div>
+  <div class="row"><button class="mini" data-history-clear="${m.id}">Clear ${m.name} history</button></div></div>`;
   panels.appendChild(s);
+});
+function renderHistory(byModule){
+  if(!byModule) return;
+  MODULES.forEach(m => {
+    const el = $("#history-" + m.id); if(!el) return;
+    const items = byModule[m.id] || [];
+    el.innerHTML = items.length
+      ? "<ul class='history-list'>" + items.map(h =>
+          `<li><span class="grow">${esc(h.summary)}</span>` +
+          `<span class="via ${esc(h.via)}">${h.via === "aanvi" ? "via Aanvi" : esc(h.via)}</span>` +
+          `<span class="muted small">${esc(String(h.when || "").replace("T", " "))}</span></li>`).join("") + "</ul>"
+      : "<p class='muted'>Nothing yet. Ask Aanvi, or use this screen — it will show up here.</p>";
+  });
+}
+async function loadHistory(){
+  try{ renderHistory((await api("/api/history", {})).by_module); }
+  catch(e){ /* offline: history loads when she is back */ }
+}
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-history-clear]"); if(!b) return;
+  if(!confirm("Clear this module's history?")) return;
+  try{
+    await api("/api/history", {action:"clear", module:b.dataset.historyClear});
+    loadHistory();
+  }catch(err){ alert(err.message); }
 });
 function select(id){
   document.querySelectorAll("#tabs button").forEach(b => {
@@ -377,6 +412,7 @@ function select(id){
   });
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel-" + id));
   history.replaceState(null, "", "#" + id);
+  if(typeof loadHistory === "function") loadHistory();
 }
 
 
@@ -638,7 +674,7 @@ $("#body-aanvi").innerHTML = `
   <button id="aAsk" title="A fuller answer, using what Aanvi remembers about you">Ask smarter</button></div>
   <div class="row"><label class="switch"><input type="checkbox" id="aSpeak"><span class="track"></span> read replies aloud</label>
   <span class="muted small" id="voiceNote"></span></div>
-  <div class="chips">${["what can you do?","remember Berlin train platform nine","recall train platform","remind me to book dentist tomorrow","today","add Oat Milk to Groceries","request pay rent 500","translate Bahnhof Ausgang Rechnung","negotiate: today only, trust me, revised price"].map(c=>`<button class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+  <div class="chips">${["what can you do?","remember Berlin train platform nine","recall train platform","remind me to book dentist tomorrow","today","add Oat Milk to Groceries","request pay rent 500","translate Bahnhof Ausgang Rechnung","negotiate: today only, trust me, revised price","teach me Spanish","compare prices: Shop A 100 + 5 shipping, Shop B 90 + 20 shipping","check amounts 10, 10, 5000","share with Partner: sunset on Saturday","show my mail","history in near"].map(c=>`<button class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <label>Answer</label><div class="out" id="aOut"></div>
   <details><summary>Everything you can ask</summary>
   <ul class="clean">
@@ -656,6 +692,7 @@ $("#body-aanvi").innerHTML = `
    <li><b>watch example.com every 60 minutes for tickets</b> — background check, read-only</li>
    <li><b>search …</b> — find anything of yours</li>
    <li>Checking a price someone quoted? Add <b>negotiate</b> and paste their words.</li>
+   <li><b>Every module, right here:</b> teach me Spanish (LEARN) · quiz me / cite … (STUDY) · compare prices: A 100 + 5, B 90 + 20 (BUYWISE) · check amounts 10, 10, 5000 (FINTRACE) · share with Partner: … / plan date: … / add movie … (NEAR) · show overlay · show my mail (APPS) · my profile · history in near. No screen-switching — each module keeps its history.</li>
   </ul></details></div>
  <div class="card"><h3>Your day <span>tasks, lists, and things waiting for your OK</span></h3><div id="aState" class="out"></div></div>
 </div>
@@ -695,6 +732,7 @@ async function aanviRun(text){
     show(out, humanResult(r.result));
     if(r.result.browser) openBrowser(r.result.browser.url);
     if(r.state) renderState(r.state);
+    loadHistory();
     netStatus();
     if(typeof speak === "function") speak(
       r.result.spoken || r.result.reply || (r.result.results || []).map(m => m.text).join(". ")
@@ -752,12 +790,36 @@ function humanResult(r){
   if(r.check) return esc(r.reply || ("Watching " + r.check.url));
   if(r.checks) return esc(r.reply || (r.checks.length + " background check(s) — see BROWSER."));
   if(r.reminders) return esc(r.reply || "No reminders.");
+  if(r.ranked) return "<table>" + r.ranked.map(o =>
+    `<tr><td>${esc(o.name)}</td><td>${esc(o.price)}</td><td>+ ${esc(o.shipping || 0)} delivery</td><td><b>${esc(o.total)}</b></td></tr>`).join("") +
+    "</table>" + (r.reply ? "<p>" + esc(r.reply) + "</p>" : "");
+  if(r.card) return "<pre class='overlay-card'>" + esc(r.card) + "</pre>";
+  if(r.lesson) return "<b>" + esc(r.lesson.language) + "</b><ul class='clean'>" +
+    r.lesson.phrases.map(x => "<li>" + esc(x.phrase) + " — " + esc(x.meaning) + "</li>").join("") +
+    "</ul>" + (r.reply ? "<p class='muted small'>" + esc(r.reply) + "</p>" : "");
+  if(r.quiz) return (r.reply ? esc(r.reply) : "Quiz ready in STUDY.");
+  if(r.citation) return esc(r.reply || r.citation.reference);
+  if(r.history_items) return r.history_items.length
+    ? "<ul class='history-list'>" + r.history_items.map(h =>
+        `<li><span class="grow">${esc(h.summary)}</span><span class="via ${esc(h.via)}">${h.via === "aanvi" ? "via Aanvi" : esc(h.via)}</span></li>`).join("") + "</ul>"
+    : esc(r.reply || "No history yet.");
+  if(r.money) return esc(r.reply || "Checked — FINTRACE has the report.");
+  if(r.contradictions) return esc(r.reply || "Checked GLANCE for conflicts.");
+  if(r.summary) return esc(r.reply || r.summary);
+  if(r.apps) return esc(r.reply || "Your apps are in APPS.");
+  if(r.deck_job) return esc(r.reply || "Preparing in STUDY — download there when ready.");
+  if(r.near || r.date_plan || r.movie) return esc(r.reply || "Done — NEAR has it.");
+  if(r.persona_view) return esc(r.reply || "PROFILE shows how she knows you.");
+  if(r.memories && r.module === "glance") return r.memories.length
+    ? "<ul class='clean'>" + r.memories.map(m => "<li>" + esc(m.text) + "</li>").join("") + "</ul>"
+    : "No memories yet.";
   if(r.memories || r.list_items) return "Found it — see TODAY search for details.";
-  if(r.reply) return esc(r.reply);
+  if(r.reply) return esc(r.reply).replace(/\n/g, "<br>");
   return "Done.";
 }
 function renderState(s){
   if(!s) return;
+  if(s.history) renderHistory(s.history);
   const li = (items, f) => items.length ? "<ul class='clean'>" + items.map(f).join("") + "</ul>" : "<p class='muted'>Nothing yet — try the sample data, or add your own.</p>";
   const listLi = ([name, items]) => "<li><b>" + esc(name) + "</b><ul class='clean'>" +
     items.map(i => `<li class="taskrow"><input type="checkbox" class="tick" aria-label="Tick off ${esc(i.text)}" data-act="list-toggle" data-list="${esc(name)}" data-item="${esc(i.text)}" ${i.done ? "checked" : ""}>

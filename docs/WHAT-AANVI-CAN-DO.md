@@ -6,6 +6,14 @@ part, like **“What can STUDY do?”** She answers from this same map
 capability cards in the AANVI tab, a connected brain and this page
 can never disagree. Every entry carries its honest limit.
 
+**One front door, one history per module.** Every module below is
+reachable by just asking Aanvi — “teach me Spanish”, “compare
+prices: …”, “share with Partner: …”, “show my mail” — no manual
+screen-switching. Whichever door you use, asking her or the module's
+own screen, the action is recorded in that module's history
+(newest first, marked *via Aanvi* or *direct*), shown at the bottom
+of its screen and by asking “history in near” (any module).
+
 ## TODAY — your day at a glance
 
 Your whole day on one screen, talk-first: tap Talk, speak, and reminders, memories, lists and your daily brief happen while you talk.
@@ -17,7 +25,6 @@ Your whole day on one screen, talk-first: tap Talk, speak, and reminders, memori
 - Install on your home screen like an app (one tap on Android; Share, Add to Home Screen on iPhone)
 
 Try: `daily brief` · `remind me to call mum tomorrow at 5pm` · `today`
-
 Honest limit: A closed phone app cannot wake itself; reminders nudge while Aanvi is open, or from an always-on free host
 
 ## AANVI — your assistant
@@ -30,9 +37,10 @@ Talk or type in plain words and she acts: remembers, reminds, lists, searches, a
 - Negotiation check: paste a quote and she flags pressure, vague terms and changed prices
 - Ask smarter: a fuller answer from a connected brain or a free local helper, grounded in what she remembers
 - Works offline: words queue safely and sync when you return
+- Every module through her, no screen-switching: teach me Spanish, compare prices, check amounts, share with Partner, show my mail, quiz me — she does it in that module and it lands in that module's history
+- One history per module: what she did there for you and what you did on its screen, side by side, newest first; ask history in near (or any module)
 
-Try: `what can you do?` · `remember Berlin train platform nine` · `add Oat Milk to Groceries` · `request pay rent 500`
-
+Try: `what can you do?` · `remember Berlin train platform nine` · `teach me Spanish` · `compare prices: Shop A 100 + 5 shipping, Shop B 90 + 20 shipping` · `history in near`
 Honest limit: Without a connected brain or local helper her replies are warm but rule-based, not a large language model
 Honest limit: She never sends, pays, books or deletes on her own; those wait in the approval ledger for your OK
 Honest limit: Speech recognition may use your browser maker's servers, only while you tap Speak or Start talking
@@ -46,7 +54,6 @@ The web without leaving Aanvi, plus background checks: she watches a public page
 - Background checks on a schedule, read-only: findings land in your daily brief and approval ledger
 
 Try: `open youtube.com` · `search web for Berlin trains` · `watch example.com every 60 minutes for tickets`
-
 Honest limit: Read-only rails: she never logs in, fills forms, solves CAPTCHAs, buys or books alone
 Honest limit: Pages that need JavaScript or a login may read as empty; she says so instead of guessing
 Honest limit: Checks run where her server runs: a sleeping Mac or closed phone app means they sleep too, then catch up
@@ -61,7 +68,6 @@ Your memory layer: save what matters, find it later in your own words, and stay 
 - Per-source switches: switch a source off and its memories vanish from recall, conflicts and export
 
 Try: `remember passport renewal on Friday` · `recall passport`
-
 Honest limit: Recall matches meaning from your saved words; it is not the open internet and invents nothing
 
 ## NEAR — share with someone close
@@ -74,7 +80,6 @@ Long-distance, together: plan dates in both cities, watch films, play and create
 - Shared notes and memories, only after the other person says yes
 
 Try: `date idea` · `daily prompt` · `would you rather`
-
 Honest limit: Nothing is shared until consent is on; no location, no surveillance, ever
 Honest limit: Two phones see the same NEAR on the same Aanvi address and profile, or by moving the data file
 
@@ -88,7 +93,6 @@ A second pair of eyes on your money: upload a bank statement and she points out 
 - An extra check on whether the numbers look natural, and a report you can save
 
 Try: `Upload your statement in FINTRACE, or paste a list of payments`
-
 Honest limit: Scanned paper statements cannot be read yet; use the PDF your bank app downloads
 Honest limit: Flags are prompts to check, not proof of wrongdoing
 
@@ -100,7 +104,6 @@ Plain meanings for foreign words, plus your own glossary that she remembers for 
 - Add your own words and meanings; they are saved and shown back
 
 Try: `translate Bahnhof Ausgang Rechnung`
-
 Honest limit: A glossary, not full translation; connect DeepL in APPS or a brain in PROFILE for sentences
 
 ## BUYWISE — compare true prices
@@ -111,7 +114,6 @@ What you really pay, delivery included, ranked honestly across shops.
 - Add or remove shops; see how much the best offer saves against the worst
 
 Try: `Add the offers in BUYWISE and compare`
-
 Honest limit: You bring the offers; she does not scrape shops or buy anything for you
 
 ## OVERLAY — simple cards, at a glance
@@ -122,7 +124,6 @@ One clear card with only what matters right now, ready to copy anywhere.
 - Copy the card as plain text for any other app
 
 Try: `Fill the card from my day in OVERLAY`
-
 Honest limit: Glasses display is a future plan, not a feature yet; today the card lives on screen and in your clipboard
 
 ## APPS — connect your other apps
@@ -134,7 +135,6 @@ Connect Gmail, Calendar, Drive, Docs, Outlook, Notion, GitHub, Canva, Zoom, Inst
 - Disconnect deletes your key from this device at once
 
 Try: `Connect Gmail in APPS, then: show my recent mail`
-
 Honest limit: Read-only: nothing is sent, posted, paid or deleted through any connector
 Honest limit: Sign-in apps need a one-time, roughly three-minute free app setup in that service; after that, Connect is one tap
 Honest limit: Some apps need their maker's review or a business account before they work beyond your own account
@@ -148,7 +148,6 @@ Learn any language from basic to expert, taught by talking: listen, repeat, answ
 - New words flow into STUDY flashcards so they stick
 
 Try: `teach me German` · `practice Spanish`
-
 Honest limit: Built-in phrase packs cover major languages offline; a connected brain makes any language rich
 Honest limit: A practice partner, not a certified exam
 
@@ -164,7 +163,6 @@ For students, self-learners, research assistants and professors: assignments in 
 - Lesson plans and rubrics for teaching
 
 Try: `assignment history essay friday` · `flashcard Mitochondria: the powerhouse of the cell` · `study plan`
-
 Honest limit: She helps you learn; she will not write work to submit as your own, invent a source, or help in a live exam
 Honest limit: Background decks are brain-enhanced when a brain is connected, template otherwise, and labelled either way
 
@@ -177,7 +175,6 @@ Missing a feature? Ask for it. She drafts it, sandbox-tests it without touching 
 - Suggestions grow from what she has learned about you; uninstall any skill anytime
 
 Try: `I wish you could track water glasses`
-
 Honest limit: Anything needing login, payment or sending is blocked for auto-install and explained, not faked
 
 ## PROFILE — your account
@@ -192,12 +189,5 @@ Make her yours: your own private space, smarter answers if you want them, and ev
 - Free always-on route so she works while your Mac sleeps, with honest free-tier limits
 
 Try: `Connect a brain in PROFILE, then Ask smarter`
-
 Honest limit: Brain API billing is separate from ChatGPT Plus, Claude Pro or Gemini Advanced; free routes and local stay free
 Honest limit: Keys and passwords stay on this device and are never shown back
-
-Plus any skills you installed yourself in GROW — she lists those
-too, because they are part of what she can do now.
-
-Nothing important happens without your OK: she never sends, pays,
-books or deletes on her own.

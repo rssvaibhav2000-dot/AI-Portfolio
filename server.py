@@ -23,6 +23,8 @@ no network calls out. JSON API:
     POST /api/llm          {"action": "status"|"ask", "text": "..."}
     POST /api/persona      {"action": "get"|"set", ...}  learned profile
     POST /api/capabilities {"module": "study"}        what she can do
+    POST /api/history      {"module": "near"}         per-module history
+                           (via Aanvi or direct use, newest first)
     GET  /manifest.webmanifest, /sw.js, /icon.svg, /health  (PWA)
     POST /api/sync         {"action": "export"|"import", "bundle": {...}}
     POST /api/today        {}  -> overdue/due/approvals/pinned at a glance
@@ -91,6 +93,7 @@ def _state(agent):
         "checks": [dict(c) for c in agent.checks],
         "proposals": [dict(x) for x in agent.proposals],
         "skills": [dict(x) for x in agent.skills],
+        "history": agent.history_by_module(),
     }
 
 
@@ -161,8 +164,164 @@ def _number(data, field, default):
     return value
 
 
+# Direct use of a module screen records history under that module,
+# exactly like asking Aanvi does -- one history, two doors. Only
+# meaningful actions are recorded; pure reads (state/list/status)
+# are not, so history stays a record of use, not of page loads.
+_DIRECT_HISTORY = {
+    "/api/persona": ("profile", {"set"}),
+    "/api/reminders": ("today", {"add", "snooze", "done"}),
+    "/api/checks": ("browser", {"add", "run", "pause", "resume",
+                                "delete"}),
+    "/api/grow": ("grow", {"request", "install", "reject",
+                           "uninstall"}),
+    "/api/tasks": ("today", {"add", "done", "undone", "delete"}),
+    "/api/lists": ("today", {"toggle", "remove"}),
+    "/api/ledger": ("today", {"approve", "reject"}),
+    "/api/glance": ("glance", {"capture", "recall", "summarize",
+                               "import", "contradictions", "pin",
+                               "delete", "permission"}),
+    "/api/near": ("near", {"consent", "share", "delete", "plan_date",
+                           "movie_add", "movie_vote", "movie_pick",
+                           "movie_watched", "prompt_answer",
+                           "game_create", "game_score", "date_idea"}),
+    "/api/learn": ("learn", {"setup", "lesson", "check", "complete",
+                             "placement", "vocab_to_flashcards",
+                             "brain_lesson"}),
+    "/api/study": ("study", {"mode", "assignment",
+                             "assignment_step", "flashcards",
+                             "review", "source", "cite", "lesson",
+                             "deck", "session", "meet", "quiz",
+                             "sync_reminders", "plan"}),
+    "/api/brain": ("profile", {"connect", "disconnect", "select",
+                               "settings", "test"}),
+    "/api/connectors": ("apps", {"save_app", "connect_key",
+                                 "disconnect", "try"}),
+    "/api/auth": ("profile", {"register", "login", "logout",
+                              "update"}),
+    "/api/sync": ("profile", {"export", "import"}),
+    "/api/llm": ("aanvi", {"ask"}),
+    "/api/search": ("today", {None}),
+    "/api/brief": ("today", {None}),
+    "/api/fintrace": ("fintrace", {None}),
+    "/api/worldlens": ("worldlens", {None, "add_word"}),
+    "/api/buywise": ("buywise", {None}),
+    "/api/overlay": ("overlay", {None}),
+    "/api/demo": ("today", {None}),
+}
+
+
+def _direct_summary(path, action, data, result):
+    bits = [str(data.get(k)) for k in
+            ("text", "query", "title", "name", "service", "person",
+             "url", "prompt", "word", "item", "list")
+            if isinstance(data.get(k), str) and data.get(k).strip()]
+    label = (action or path.rsplit("/", 1)[-1]).replace("_", " ")
+    return (label + (": " + bits[0][:120] if bits else "")).strip()
+
+
 def handle_api(agent, path, data, ctx=None):
-    """Route one JSON API call; raises ValueError on bad input."""
+    """Route one JSON API call; raises ValueError on bad input.
+
+    Asking Aanvi already records history inside the agent. Direct
+    module-screen use is recorded here, under the same module, so
+    each module's history shows both doors.
+    """
+    result = _handle_api(agent, path, data, ctx)
+    if path == "/api/aanvi" and isinstance(result, dict):
+        _aanvi_finish(agent, result.get("result") or {}, ctx)
+        if isinstance(result.get("state"), dict):
+            result["state"]["history"] = agent.history_by_module()
+        return result
+    spec = _DIRECT_HISTORY.get(path)
+    if spec and isinstance(result, dict):
+        module, actions = spec
+        action = data.get("action")
+        if action in actions:
+            summary = _direct_summary(path, action, data, result)
+            if path == "/api/fintrace":
+                summary = (f"Checked {result.get('rows', 0)} entries, "
+                           f"{len(result.get('anomalies') or [])} "
+                           "flag(s)")
+                agent.last_money = {
+                    "rows": result.get("rows"),
+                    "anomalies": result.get("anomalies"),
+                    "categories": result.get("categories"),
+                    "entities": result.get("entities")}
+            entry = agent.record_history(
+                module, action or "use", summary, via="direct")
+            result = dict(result)
+            result["history_entry"] = entry
+            if isinstance(result.get("state"), dict):
+                result["state"]["history"] = \
+                    agent.history_by_module()
+    return result
+
+
+def _aanvi_finish(agent, result, ctx):
+    """Complete Aanvi requests that need server-side managers.
+
+    APPS reads and STUDY deck preparation live here (connectors /
+    brains / background thread); Aanvi routes the ask, this does
+    the work, and the module history already recorded by the agent
+    stands. Nothing is sent/posted/deleted through connectors.
+    """
+    ctx = ctx or {}
+    if result.get("deck_request"):
+        request = result["deck_request"]
+        try:
+            job = _study_api(agent, {
+                "action": "deck", "prompt": request["prompt"],
+                "slides": 8}, ctx)
+            result["deck_job"] = job.get("job")
+        except Exception as exc:
+            result["reply"] = (result.get("reply", "")
+                               + f" (Deck could not start: {exc})")
+    if result.get("apps_request"):
+        manager = ctx.get("connectors")
+        low = result["apps_request"].lower()
+        service = None
+        for word, sid in (("mail", "gmail"), ("email", "gmail"),
+                          ("gmail", "gmail"),
+                          ("calendar", "calendar"),
+                          ("files", "drive"), ("drive", "drive"),
+                          ("docs", "docs"),
+                          ("designs", "canva"), ("canva", "canva")):
+            if word in low:
+                service = sid
+                break
+        if manager is None:
+            return
+        try:
+            if service and ("show" in low or "read" in low):
+                read = manager.try_read(service, "")
+                result["apps"] = read
+                lines = read.get("lines") or []
+                result["reply"] = (
+                    f"{read['name']}: "
+                    + ("; ".join(str(x) for x in lines[:5])
+                       if lines else "nothing new to show.")
+                    + " Read-only, as always.")
+            else:
+                status = manager.status()
+                connected = [a["name"] for a in status["apps"]
+                             if a.get("connected")]
+                result["apps"] = status
+                result["reply"] = (
+                    "Connected: " + ", ".join(connected) + ". "
+                    "Ask me to show your mail or calendar, or "
+                    "connect more in APPS (one tap, sign in, done)."
+                    if connected else
+                    "No apps connected yet. APPS connects them in "
+                    "one tap — Gmail, Calendar, Drive, Notion, "
+                    "GitHub and more — then I can read them here.")
+        except ValueError as exc:
+            result["reply"] = (str(exc)
+                               + " — connect it once in APPS, then "
+                                 "ask me again here.")
+
+
+def _handle_api(agent, path, data, ctx=None):
     if path == "/api/aanvi":
         return {"result": agent.command(_require(data, "text", str)),
                 "state": _state(agent)}
@@ -184,6 +343,19 @@ def handle_api(agent, path, data, ctx=None):
             data.get("module") or None,
             name=agent.persona.get("name") or "",
             skills=agent.skills)}
+    if path == "/api/history":
+        action = data.get("action") or "list"
+        module = data.get("module") or None
+        if module and module not in agent.MODULE_IDS:
+            raise ValueError("unknown module %r" % (module,))
+        if action == "clear":
+            return agent.clear_history(module)
+        if action != "list":
+            raise ValueError(f"unknown history action {action!r}")
+        return {"history": agent.history_for(
+                    module, int(data.get("limit") or 30)),
+                "by_module": agent.history_by_module(),
+                "module": module}
     if path == "/api/state":
         return {"state": _state(agent)}
     if path == "/api/demo":
@@ -612,7 +784,8 @@ def _fintrace_result(trace, threshold, expected):
     }
 
 
-def handle_upload(filename, data, threshold=10000, expected=0):
+def handle_upload(filename, data, threshold=10000, expected=0,
+                  agent=None):
     """Analyse an uploaded .pdf/.csv ledger; raises ValueError."""
     if not data:
         raise ValueError("uploaded file is empty")
@@ -620,6 +793,16 @@ def handle_upload(filename, data, threshold=10000, expected=0):
     result = _fintrace_result(trace, threshold, expected)
     result.update({"kind": kind,
                    "filename": os.path.basename(str(filename or ""))})
+    if agent is not None:
+        agent.last_money = {"rows": result["rows"],
+                            "anomalies": result["anomalies"],
+                            "categories": result["categories"],
+                            "entities": result["entities"]}
+        result["history_entry"] = agent.record_history(
+            "fintrace", "upload",
+            f"Checked {result['filename']}: {result['rows']} "
+            f"entries, {len(result['anomalies'])} flag(s)",
+            via="direct")
     return result
 
 
@@ -1129,9 +1312,13 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     self._send_json(400, {"error": "bad threshold/expected"})
                     return
                 try:
-                    result = handle_upload(
-                        query.get("filename", [""])[0],
-                        self.rfile.read(length), threshold, expected)
+                    with lock:
+                        upload_agent = agent_for(
+                            profiles.profile_for_token(self._token()))
+                        result = handle_upload(
+                            query.get("filename", [""])[0],
+                            self.rfile.read(length), threshold,
+                            expected, agent=upload_agent)
                 except (ValueError, TypeError) as exc:
                     self._send_json(400, {"error": str(exc)})
                     return

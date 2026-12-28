@@ -273,6 +273,8 @@ def export_bundle(agent, profile=None):
         "ledger": [dict(e) for e in agent.ledger],
         "glossary": dict(agent.glossary),
         "persona": dict(getattr(agent, "persona", {}) or {}),
+        "history": [dict(h) for h in
+                    getattr(agent, "history", [])],
         "near": {"consent": dict(agent.near.consent),
                  "items": agent.near.timeline(),
                  "dates": [dict(d) for d in agent.near.dates],
@@ -402,5 +404,28 @@ def import_bundle(agent, bundle):
             entry = dict(skill)
             entry["id"] = agent._id()
             agent.skills.append(entry)
+    # Per-module usage history travels too, merged without dupes.
+    known_history = {(h.get("module"), h.get("when"),
+                      h.get("summary"))
+                     for h in getattr(agent, "history", [])}
+    for entry in bundle.get("history") or []:
+        if not isinstance(entry, dict):
+            continue
+        key = (entry.get("module"), entry.get("when"),
+               entry.get("summary"))
+        if (key not in known_history
+                and entry.get("module") in agent.MODULE_IDS
+                and entry.get("summary")):
+            agent.history.append({
+                "id": agent._id(), "module": entry["module"],
+                "action": str(entry.get("action") or "use")[:60],
+                "summary": str(entry["summary"])[:240],
+                "via": entry.get("via")
+                       if entry.get("via") in
+                       ("aanvi", "direct", "background")
+                       else "direct",
+                "when": str(entry.get("when") or "")})
+            known_history.add(key)
+    agent.history = agent.history[-500:]
     agent.save()
     return {"imported": counts}

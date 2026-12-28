@@ -76,6 +76,7 @@ inside your data file. Install her like an app on every device
 route (Oracle Always Free + Tailscale) with honest limits of
 sleeping free tiers. No premium anything, ever.
 **She knows what she can do.** Ask *"what can you do?"* — typed, tapped on TODAY, or out loud — and Aanvi spells out every module with examples and honest limits, from one capability registry (`aanvi/capabilities.py`) that also feeds the capability cards in the AANVI tab, a connected brain's prompt and [docs/WHAT-AANVI-CAN-DO.md](docs/WHAT-AANVI-CAN-DO.md), so she never invents a feature. Ask about one part too: *"what can STUDY do?"*
+**Every module through Aanvi, one history per module.** You never switch screens to use a capability: *"teach me Spanish"* (LEARN), *"compare prices: Shop A 100 + 5 shipping, Shop B 90 + 20"* (BUYWISE), *"check amounts 10, 10, 5000"* (FINTRACE), *"share with Partner: …"*, *"plan date: …"*, *"add movie …"* (NEAR), *"quiz me"*, *"make a ppt about …"* (STUDY), *"show my mail"* (APPS), *"show overlay"*, *"my profile"* — she does it in that module and answers right there. Whichever door you used, asking her or the module's own screen, the action is recorded in that module's history (newest first, marked *via Aanvi* or *direct*), shown at the bottom of its screen, by asking *"history in near"* (any module), and carried in your sync file. Screens stay for detail; Aanvi is the front door.
 **Talk with Aanvi** is a live voice conversation: tap Start
 talking, speak naturally, she listens (with live transcript),
 answers in an emotional voice, does the action — task, memory,
@@ -150,7 +151,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 193 tests
+python3 -m unittest discover -s tests -v   # 205 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
