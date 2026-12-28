@@ -224,6 +224,15 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .brief-lines li{margin:5px 0}
 .install-steps{margin:8px 0;padding-left:20px}
 .install-steps li{margin:5px 0}
+/* what can you do: capability cards */
+.caps-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;margin-top:14px}
+.cap-card{background:linear-gradient(165deg,rgba(28,36,60,.82),rgba(16,21,38,.78));
+ border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.cap-card h4{margin:0 0 2px;font-size:16px;letter-spacing:.6px}
+.cap-card .tagline{color:var(--accent);font-size:12.5px;margin:0 0 8px}
+.cap-card ul{margin:8px 0;padding-left:18px}
+.cap-card li{margin:4px 0}
+.cap-card .limit{color:var(--muted);font-size:12.5px}
 
 </style>
 </head>
@@ -399,6 +408,7 @@ $("#body-today").innerHTML = `
  <div class="row"><button class="primary big-talk" id="homeTalk">🎙 Talk to Aanvi</button>
  <button id="homeBrief">☀ Daily brief</button>
  <button id="homeBrowser">🌐 Browser</button>
+ <button id="homeCaps">✨ What can you do?</button>
  <button id="installBtn" hidden>📲 Install Aanvi on this phone</button></div>
  <p class="muted small" id="installNote"></p></div></div></div>
 <div class="grid" style="margin-bottom:16px">
@@ -489,6 +499,7 @@ $("#briefGo").onclick = () => loadBrief(false);
 $("#briefSpeak").onclick = () => loadBrief(true);
 $("#homeBrief").onclick = () => loadBrief(true);
 $("#homeBrowser").onclick = () => select("browser");
+$("#homeCaps").onclick = () => { select("aanvi"); aanviRun("what can you do?"); };
 $("#homeTalk").onclick = () => { select("aanvi"); $("#liveStart").click(); };
 $("#remAdd").onclick = async () => {
   if(!$("#remText").value.trim()) return;
@@ -627,7 +638,7 @@ $("#body-aanvi").innerHTML = `
   <button id="aAsk" title="A fuller answer, using what Aanvi remembers about you">Ask smarter</button></div>
   <div class="row"><label class="switch"><input type="checkbox" id="aSpeak"><span class="track"></span> read replies aloud</label>
   <span class="muted small" id="voiceNote"></span></div>
-  <div class="chips">${["remember Berlin train platform nine","recall train platform","remind me to book dentist tomorrow","today","add Oat Milk to Groceries","request pay rent 500","translate Bahnhof Ausgang Rechnung","negotiate: today only, trust me, revised price"].map(c=>`<button class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+  <div class="chips">${["what can you do?","remember Berlin train platform nine","recall train platform","remind me to book dentist tomorrow","today","add Oat Milk to Groceries","request pay rent 500","translate Bahnhof Ausgang Rechnung","negotiate: today only, trust me, revised price"].map(c=>`<button class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <label>Answer</label><div class="out" id="aOut"></div>
   <details><summary>Everything you can ask</summary>
   <ul class="clean">
@@ -647,7 +658,36 @@ $("#body-aanvi").innerHTML = `
    <li>Checking a price someone quoted? Add <b>negotiate</b> and paste their words.</li>
   </ul></details></div>
  <div class="card"><h3>Your day <span>tasks, lists, and things waiting for your OK</span></h3><div id="aState" class="out"></div></div>
-</div>`;
+</div>
+<div class="card" style="margin-top:16px"><h3>✨ What Aanvi can do <span>everything, in plain words — tap a card's example to try it</span></h3>
+ <p class="muted small" id="capsIntro">Ask her out loud, any time: “What can you do?” or “What can STUDY do?” She knows her own map, including honest limits.</p>
+ <div class="caps-grid" id="capsGrid" aria-live="polite"></div></div>`;
+function renderCaps(found){
+  if(!found) return;
+  $("#capsIntro").textContent = found.intro;
+  $("#capsGrid").innerHTML = found.modules.map(m => `
+   <article class="cap-card"><h4>${esc(m.name)}</h4>
+    <p class="tagline">${esc(m.tag)}</p><p>${esc(m.summary)}</p>
+    <ul>${m.can.map(c => "<li>" + esc(c) + "</li>").join("")}</ul>
+    <div class="chips">${m.examples.map(e =>
+      `<button class="chip" data-cap-try="${esc(e)}" data-cap-tab="${esc(m.id)}">Try: ${esc(e)}</button>`).join("")}</div>
+    ${m.limits.map(l => `<p class="limit">Honest limit: ${esc(l)}</p>`).join("")}
+    <div class="row"><button class="mini" data-cap-open="${esc(m.id)}">Open ${esc(m.name)}</button></div>
+   </article>`).join("") +
+   ((found.skills || []).length ? `<article class="cap-card"><h4>YOUR SKILLS</h4>
+    <p class="tagline">installed by you in GROW</p><ul>${
+      found.skills.map(sk => "<li>" + esc(sk.title) + " — say “" +
+        esc(sk.trigger) + " …”</li>").join("")}</ul></article>` : "");
+  document.querySelectorAll("[data-cap-open]").forEach(b =>
+    b.onclick = () => select(b.dataset.capOpen));
+  document.querySelectorAll("[data-cap-try]").forEach(b =>
+    b.onclick = () => { $("#aCmd").value = b.dataset.capTry;
+      aanviRun(b.dataset.capTry); });
+}
+async function loadCaps(){
+  try{ renderCaps((await api("/api/capabilities", {})).capabilities); }
+  catch(e){ /* offline: cards load when she is back */ }
+}
 async function aanviRun(text){
   const out = $("#aOut");
   try{
@@ -657,7 +697,7 @@ async function aanviRun(text){
     if(r.state) renderState(r.state);
     netStatus();
     if(typeof speak === "function") speak(
-      r.result.reply || (r.result.results || []).map(m => m.text).join(". ")
+      r.result.spoken || r.result.reply || (r.result.results || []).map(m => m.text).join(". ")
       || "Done.", r.result.voice);
   }catch(e){ fail(out, e); }
 }
@@ -668,6 +708,11 @@ function humanResult(r){
     r.error.startsWith("usage: add") ? "Try: add Oat Milk to Groceries"
     : r.error.startsWith("usage: request") ? "Try: request pay rent 500"
     : r.error) + "</span>";
+  if(r.capabilities){ renderCaps(r.capabilities);
+    return "<b>" + esc(r.capabilities.title) + "</b><br>" +
+      r.capabilities.modules.map(m =>
+        "<b>" + esc(m.name) + "</b> — " + esc(m.summary)).join("<br>") +
+      "<br><span class='muted small'>Full cards with examples and honest limits are below.</span>"; }
   if(r.stored) return "Saved. I'll remember that.";
   if(r.duplicate) return "Already saved — no need to remember it twice.";
   if(r.reason === "permission_denied") return "That source is switched off in GLANCE, so I didn't save it.";
@@ -784,7 +829,10 @@ $("#aMic").onclick = () => {
 $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
   show(out, "Thinking…");
   const r = await api("/api/llm", {action:"ask", text:$("#aCmd").value});
-  show(out, esc(r.reply) + `<br><span class="muted small">${r.source === "brain"
+  if(r.capabilities) renderCaps(r.capabilities);
+  show(out, esc(r.reply).replace(/\n/g, "<br>") + `<br><span class="muted small">${r.source === "capabilities"
+    ? "Answered from Aanvi's own capability map"
+    : r.source === "brain"
     ? "Answered by " + esc(r.brain) + " (" + esc(r.model) + ") behind Aanvi · est. $" + r.est_cost_usd
     : r.available ? "Answered with your smart helper"
     : "Answered from what Aanvi remembers" + (r.detail ? " · " + esc(r.detail) : "")} · used ${r.memories_used} ${r.memories_used === 1 ? "memory" : "memories"}</span>`);
@@ -841,7 +889,7 @@ async function liveTurn(text){
     const r = await api("/api/aanvi", {text});
     if(r.state) renderState(r.state);
     if(r.result.browser) openBrowser(r.result.browser.url);
-    reply = r.result.reply
+    reply = r.result.spoken || r.result.reply
       || (r.result.results || []).map(m => m.text).join(". ")
       || (r.result.stored ? "Saved. I'll remember that."
         : r.result.task ? "Done: " + r.result.task.text
@@ -2508,6 +2556,7 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
   refreshBrains().catch(() => {});
   refreshStudy().catch(() => {});
   refreshLearn().catch(() => {});
+  loadCaps();
   const bootParams = new URLSearchParams(location.search);
   if(bootParams.has("talk")){
     select("aanvi");

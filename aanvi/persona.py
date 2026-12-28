@@ -19,6 +19,8 @@ the software feels anything.
 import datetime
 import re
 
+from . import capabilities as _capabilities
+
 TONES = ("warm", "playful", "calm", "direct")
 LENGTHS = ("short", "normal", "detailed")
 
@@ -265,6 +267,9 @@ def persona_prompt(profile, memories=""):
         f"What you have learned about how they like things: {learned}. "
         + (f"Sometimes mix in {profile['language_mix']} words "
            "naturally. " if profile.get("language_mix") else "")
+        + "You know exactly what you can do; never invent a feature "
+          "beyond this map, and point to the named tab: "
+        + _capabilities.prompt_index() + " "
         + "Use their memories when relevant, admit what you don't "
         "know, and never claim you sent, paid, booked or deleted "
         "anything — important actions wait for their OK."

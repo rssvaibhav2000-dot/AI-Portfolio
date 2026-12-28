@@ -22,6 +22,7 @@ no network calls out. JSON API:
     POST /api/auth         {"action": "register"|"login"|"logout"|"me"|"update"}
     POST /api/llm          {"action": "status"|"ask", "text": "..."}
     POST /api/persona      {"action": "get"|"set", ...}  learned profile
+    POST /api/capabilities {"module": "study"}        what she can do
     GET  /manifest.webmanifest, /sw.js, /icon.svg, /health  (PWA)
     POST /api/sync         {"action": "export"|"import", "bundle": {...}}
     POST /api/today        {}  -> overdue/due/approvals/pinned at a glance
@@ -66,6 +67,7 @@ from fintrace.pdf import from_upload
 from integrations import (LocalLLM, ProfileStore, export_bundle,
                           import_bundle)
 from aanvi import persona as persona_mod
+from aanvi import capabilities as capabilities_mod
 from connectors import ConnectorManager, ConnectorStore
 from brains import BrainStore
 from ui import (INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS,
@@ -177,6 +179,11 @@ def handle_api(agent, path, data, ctx=None):
                 language_mix=data.get("language_mix"),
                 forget=bool(data.get("forget")))}
         raise ValueError(f"unknown persona action {action!r}")
+    if path == "/api/capabilities":
+        return {"capabilities": capabilities_mod.answer(
+            data.get("module") or None,
+            name=agent.persona.get("name") or "",
+            skills=agent.skills)}
     if path == "/api/state":
         return {"state": _state(agent)}
     if path == "/api/demo":
@@ -467,6 +474,20 @@ def handle_api(agent, path, data, ctx=None):
             return {"llm": llm.status()}
         if action == "ask":
             text = _require(data, "text", str)
+            asked = capabilities_mod.is_capability_question(text)
+            if asked is not None:
+                found = capabilities_mod.answer(
+                    asked or None,
+                    name=agent.persona.get("name") or "",
+                    skills=agent.skills)
+                return {"available": True, "source": "capabilities",
+                        "reply": found["reply"],
+                        "spoken": found["spoken"],
+                        "capabilities": found,
+                        "emotion": persona_mod.detect_emotion(text),
+                        "voice": persona_mod.voice_for(
+                            persona_mod.detect_emotion(text)),
+                        "learned": [], "memories_used": 0}
             memories = agent.memory.recall(text, limit=5)
             context = "\n".join("- " + m["text"] for m in memories)
             learned = persona_mod.learn(agent.persona, text)

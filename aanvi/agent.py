@@ -25,6 +25,7 @@ from glance.store import MemoryStore
 from .features import Near, worldlens
 from . import browser_checks
 from . import persona as persona_mod
+from . import capabilities as capabilities_mod
 
 LANG = {
     "telugu": ["meeru", "ela", "unnaru", "dhanyavadalu"],
@@ -820,7 +821,9 @@ class Aanvi:
                       "chat": True}
         else:
             result = self._route(text)
-            if isinstance(result, dict) and result.get("reply"):
+            if isinstance(result, dict) and result.get("capabilities"):
+                pass  # spell it all out; never truncate this answer
+            elif isinstance(result, dict) and result.get("reply"):
                 result = dict(result)
                 result["reply"] = persona_mod.warm_wrap(
                     self.persona, result["reply"], emotion)
@@ -842,6 +845,13 @@ class Aanvi:
         stripped = re.sub(r"^(hi|hello|hey)[,!. ]+",
                           "", text.strip(), flags=re.I)
         low = stripped.lower()
+        asked = capabilities_mod.is_capability_question(stripped)
+        if asked is not None:
+            found = capabilities_mod.answer(
+                asked or None, name=self.persona.get("name") or "",
+                skills=self.skills)
+            return {"capabilities": found, "reply": found["reply"],
+                    "spoken": found["spoken"]}
         if low.startswith("remember "):
             return self.memory.capture(stripped[len("remember "):])
         if low.startswith("recall "):

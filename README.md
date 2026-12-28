@@ -43,6 +43,7 @@ cannot run by itself) and the always-on free route:
 ## Docs
 
 - [Home screen, browser, background checks, NEAR](docs/HOME-SCREEN-AND-BROWSER.md)
+- [What Aanvi can do](docs/WHAT-AANVI-CAN-DO.md)
 - [Connect your apps](docs/CONNECT-YOUR-APPS.md)
 - [Offline and every device](docs/OFFLINE-AND-DEVICES.md)
 - [Free cloud, honestly](docs/FREE-CLOUD.md)
@@ -74,6 +75,7 @@ inside your data file. Install her like an app on every device
 [docs/FREE-CLOUD.md](docs/FREE-CLOUD.md) for the free always-on
 route (Oracle Always Free + Tailscale) with honest limits of
 sleeping free tiers. No premium anything, ever.
+**She knows what she can do.** Ask *"what can you do?"* — typed, tapped on TODAY, or out loud — and Aanvi spells out every module with examples and honest limits, from one capability registry (`aanvi/capabilities.py`) that also feeds the capability cards in the AANVI tab, a connected brain's prompt and [docs/WHAT-AANVI-CAN-DO.md](docs/WHAT-AANVI-CAN-DO.md), so she never invents a feature. Ask about one part too: *"what can STUDY do?"*
 **Talk with Aanvi** is a live voice conversation: tap Start
 talking, speak naturally, she listens (with live transcript),
 answers in an emotional voice, does the action — task, memory,
@@ -142,12 +144,13 @@ No install step: Python 3.9+ standard library only.
 
 ```bash
 python3 -m aanvi.cli "remember Berlin train platform nine"
+python3 -m aanvi.cli "what can you do?"
 python3 -m aanvi.cli "recall train platform"
 python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 180 tests
+python3 -m unittest discover -s tests -v   # 193 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
