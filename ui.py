@@ -120,6 +120,13 @@ body.high-contrast .hero{background:#101426}
 input[type=checkbox].tick{width:22px;height:22px;flex:none}
 @media(pointer:coarse){button,nav button{min-height:44px}.mini{min-height:44px}}
 @media(max-width:820px){input,select,textarea{font-size:16px}table{display:block;overflow-x:auto}header,nav,main,footer{padding-left:16px;padding-right:16px}}
+.appcard{display:flex;flex-direction:column;gap:6px}
+.apphead{display:flex;align-items:center;gap:10px}
+.appicon{font-size:26px;line-height:1}
+.apphead h3{margin:0;flex:1}
+.wizard{border-top:1px solid var(--line,#2a3040);margin-top:8px;padding-top:10px}
+.wizard ol{margin:8px 0;padding-left:20px}
+.wizard li{margin:6px 0}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .drop .file{color:var(--accent);font-weight:600}
 
@@ -197,6 +204,13 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .interim{opacity:.65;font-style:italic}
 @media(max-width:820px){header,nav,main,footer{padding-left:16px;padding-right:16px}
  .hero{padding:22px}.hero h2{font-size:24px}.orb{width:82px;height:82px}}
+.appcard{display:flex;flex-direction:column;gap:6px}
+.apphead{display:flex;align-items:center;gap:10px}
+.appicon{font-size:26px;line-height:1}
+.apphead h3{margin:0;flex:1}
+.wizard{border-top:1px solid var(--line,#2a3040);margin-top:8px;padding-top:10px}
+.wizard ol{margin:8px 0;padding-left:20px}
+.wizard li{margin:6px 0}
 @media(prefers-reduced-motion:reduce){.orb{animation:none!important}}
 
 </style>
@@ -248,6 +262,8 @@ const MODULES = [
   blurb:"See what you really pay, delivery included — not just the sticker price."},
  {id:"overlay", name:"OVERLAY", tag:"simple cards, at a glance",
   blurb:"One clear card with only what matters right now. Nothing else competing for attention."},
+ {id:"apps", name:"APPS", tag:"connect your other apps",
+  blurb:"Tap Connect, sign in with that app, done. Aanvi can then read a little of it for you — recent mail, what is coming up, your files. Nothing is sent, posted or deleted, and Disconnect removes your key from this device."},
  {id:"profile", name:"PROFILE", tag:"your account",
   blurb:"Make it yours: your own private space, smarter answers if you want them, and take everything with you to another device."},
 ];
@@ -1033,6 +1049,136 @@ $("#oFromToday").onclick = async () => { try{
   overlayRender();
 }catch(e){ fail($("#oText"), e); } };
 
+
+/* ---------- APPS: connect your other apps, one tap ---------- */
+$("#body-apps").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>Your apps</h3>
+ <p class="muted small">Connect an app and Aanvi can read a little of it for
+ you. Your keys stay on this device, are never shown back, and
+ <b>Disconnect</b> deletes them here. Read-only, always — nothing is
+ sent, posted, paid or deleted through a connection.</p>
+ <div class="out" id="appsOut" role="status" aria-live="polite"></div></div>
+<div class="grid" id="appsGrid"></div>`;
+let APPS = [];
+function appCard(a){
+  const status = a.connected
+    ? `<span class="tag ok">connected${a.account ? " · " + esc(a.account) : ""}</span>`
+    : `<span class="tag">not connected</span>`;
+  const main = a.connected
+    ? `<div class="row"><button class="primary" data-app-try="${a.id}">${esc(a.try_label)}</button>
+       <button data-app-disconnect="${a.id}">Disconnect</button></div>
+       ${a.needs_text ? `<label>${esc(a.needs_text)}</label><input id="try-${a.id}" placeholder="${esc(a.needs_text)}">` : ""}
+       <div class="out" id="out-${a.id}"></div>`
+    : `<div class="row"><button class="primary" data-app-connect="${a.id}">Connect ${esc(a.name)}</button></div>
+       <div class="wizard" id="wiz-${a.id}" hidden></div>`;
+  return `<div class="card appcard">
+    <div class="apphead"><span class="appicon" aria-hidden="true">${a.icon}</span>
+     <h3>${esc(a.name)}</h3>${status}</div>
+    <p class="muted small" style="margin:0">${esc(a.what)}</p>
+    <p class="muted small" style="margin:0">${esc(a.free)} ${esc(a.limit)}</p>
+    ${main}</div>`;
+}
+function wizardHtml(a){
+  const redirect = location.origin + "/api/connectors/oauth/callback";
+  const steps = "<ol>" + a.steps.map(s => "<li>" + esc(s) + "</li>").join("") + "</ol>";
+  const openBtn = a.console
+    ? `<div class="row"><a href="${esc(a.console)}" target="_blank" rel="noopener"><button type="button">Open ${esc(a.name)} setup page ↗</button></a></div>` : "";
+  if(a.kind === "key"){
+    const fields = a.fields.map(f =>
+      `<label>${esc(f.label)}</label><input id="f-${a.id}-${f.name}" type="${f.secret ? "password" : "text"}"
+        placeholder="${esc(f.placeholder || "")}" autocomplete="off">`).join("");
+    return steps + openBtn + fields +
+      `<div class="row"><button class="primary" data-app-key="${a.id}">Connect</button></div>
+       <div class="out" id="wizout-${a.id}"></div>`;
+  }
+  const keyAlt = a.kind === "oauth_or_key"
+    ? `<details><summary>Or paste an access key instead</summary>
+       ${a.fields.map(f => `<label>${esc(f.label)}</label><input id="f-${a.id}-${f.name}" type="password" autocomplete="off">`).join("")}
+       <div class="row"><button data-app-key="${a.id}">Connect with key</button></div></details>` : "";
+  if(a.app_ready){
+    return `<p>All set up. One tap and sign in with ${esc(a.name)}:</p>
+      <div class="row"><button class="primary" data-app-signin="${a.id}">Sign in with ${esc(a.name)}</button></div>
+      ${keyAlt}<div class="out" id="wizout-${a.id}"></div>`;
+  }
+  return steps + openBtn +
+    `<label>Address to paste where it asks for a redirect address</label>
+     <div class="row" style="margin-top:0"><input id="redir-${a.id}" readonly value="${esc(redirect)}">
+     <button data-copy="redir-${a.id}">Copy</button></div>
+     <label>First code it gives you</label>
+     <input id="cid-${a.id}" autocomplete="off" placeholder="paste here">
+     ${a.secret_required ? `<label>Second code it gives you</label>
+     <input id="csec-${a.id}" type="password" autocomplete="off" placeholder="paste here">` : ""}
+     <div class="row"><button class="primary" data-app-save="${a.id}">Save and sign in</button></div>
+     <p class="muted small">You do this once. After that, Connect is one tap.
+     The codes stay on this device.</p>
+     ${keyAlt}<div class="out" id="wizout-${a.id}"></div>`;
+}
+async function refreshApps(){
+  try{
+    const r = await api("/api/connectors", {action:"status"});
+    APPS = r.apps;
+    $("#appsGrid").innerHTML = APPS.map(appCard).join("");
+    wireApps();
+  }catch(e){ fail($("#appsOut"), e); }
+}
+function wireApps(){
+  document.querySelectorAll("[data-app-connect]").forEach(b => b.onclick = () => {
+    const a = APPS.find(x => x.id === b.dataset.appConnect);
+    const wiz = $("#wiz-" + a.id);
+    wiz.hidden = !wiz.hidden;
+    if(!wiz.hidden){ wiz.innerHTML = wizardHtml(a); wireWizard(a); }
+  });
+  document.querySelectorAll("[data-app-disconnect]").forEach(b => b.onclick = async () => {
+    const a = APPS.find(x => x.id === b.dataset.appDisconnect);
+    if(!confirm("Disconnect " + a.name + "? Your key is deleted from this device.")) return;
+    await api("/api/connectors", {action:"disconnect", service:a.id});
+    show($("#appsOut"), esc(a.name) + " disconnected. For a full cut, also remove Aanvi in " + esc(a.name) + "'s settings.");
+    refreshApps();
+  });
+  document.querySelectorAll("[data-app-try]").forEach(b => b.onclick = async () => {
+    const a = APPS.find(x => x.id === b.dataset.appTry);
+    const out = $("#out-" + a.id);
+    show(out, "Asking " + esc(a.name) + "…");
+    try{
+      const r = await api("/api/connectors", {action:"try", service:a.id,
+        text: ($("#try-" + a.id) || {}).value || ""});
+      show(out, "<ul class='clean'>" + r.lines.map(l => "<li>" + esc(l) + "</li>").join("") + "</ul>");
+    }catch(e){ fail(out, e); }
+  });
+}
+function wireWizard(a){
+  const wiz = $("#wiz-" + a.id);
+  wiz.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => {
+    const el = document.getElementById(b.dataset.copy);
+    el.select();
+    try{ await navigator.clipboard.writeText(el.value); b.textContent = "Copied ✓"; }
+    catch(e){ document.execCommand("copy"); b.textContent = "Copied ✓"; }
+  });
+  wiz.querySelectorAll("[data-app-key]").forEach(b => b.onclick = async () => {
+    const fields = {};
+    a.fields.forEach(f => fields[f.name] = ($("#f-" + a.id + "-" + f.name) || {}).value || "");
+    const out = $("#wizout-" + a.id);
+    show(out, "Connecting…");
+    try{
+      const r = await api("/api/connectors", {action:"connect_key", service:a.id, fields});
+      show($("#appsOut"), `<span class="tag ok">connected</span> ${esc(a.name)}${r.account ? " · " + esc(r.account) : ""} — welcome in.`);
+      refreshApps();
+    }catch(e){ fail(out, e); }
+  });
+  wiz.querySelectorAll("[data-app-save]").forEach(b => b.onclick = async () => {
+    const out = $("#wizout-" + a.id);
+    try{
+      await api("/api/connectors", {action:"save_app", service:a.id,
+        client_id: $("#cid-" + a.id).value,
+        client_secret: ($("#csec-" + a.id) || {}).value || ""});
+      location.href = "/api/connectors/oauth/start?service=" + a.id;
+    }catch(e){ fail(out, e); }
+  });
+  wiz.querySelectorAll("[data-app-signin]").forEach(b => b.onclick = () => {
+    location.href = "/api/connectors/oauth/start?service=" + a.id;
+  });
+}
+
 /* ---------- PROFILE: account, smarter answers, your data ---------- */
 $("#body-profile").innerHTML = `
 <div class="grid">
@@ -1217,8 +1363,17 @@ async function loadDemo(){
 }
 $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train platform"); };
 (async () => {
-  const start = (location.hash || "#today").slice(1);
+  const start = (location.hash || "#today").slice(1).split("?")[0];
   select(MODULES.some(m => m.id === start) ? start : "today");
+  refreshApps().then(() => {
+    const q = new URLSearchParams((location.hash.split("?")[1] || ""));
+    if(q.get("connected")){
+      const a = APPS.find(x => x.id === q.get("connected"));
+      show($("#appsOut"), `<span class="tag ok">connected</span> ${esc(a ? a.name : q.get("connected"))} is in. Tap “${esc(a ? a.try_label : "try")}” on its card.`);
+    } else if(q.get("error")){
+      show($("#appsOut"), '<span class="err">' + esc(q.get("error")) + "</span>");
+    }
+  }).catch(() => {});
   overlayRender();
   refreshProfile(); refreshPersona(); netStatus(); flushOfflineQueue();
   if("serviceWorker" in navigator)

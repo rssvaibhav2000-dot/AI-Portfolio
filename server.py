@@ -29,6 +29,10 @@ no network calls out. JSON API:
     POST /api/tasks        {"action": "add"|"done"|"delete", ...}
     POST /api/lists        {"action": "toggle"|"remove", "list", "item"}
     POST /api/ledger       {"action": "approve"|"reject", "id": n}
+    POST /api/connectors   {"action": "status"|"save_app"|"connect_key"|
+                            "disconnect"|"try", "service": "gmail", ...}
+    GET  /api/connectors/oauth/start?service=gmail   -> sign-in redirect
+    GET  /api/connectors/oauth/callback?code&state   -> back to /#apps
 
 Login is optional and local: guests share one workspace, each profile
 gets its own agent/memory. The LLM is optional and local-only (Ollama
@@ -38,6 +42,7 @@ or LM Studio on this machine); without it the rule router answers.
 import json
 import os
 import threading
+import urllib.parse
 from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -48,6 +53,7 @@ from fintrace.pdf import from_upload
 from integrations import (LocalLLM, ProfileStore, export_bundle,
                           import_bundle)
 from aanvi import persona as persona_mod
+from connectors import ConnectorManager, ConnectorStore
 from ui import INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS, ICON_SVG
 
 MAX_BODY_BYTES = 65536
@@ -304,6 +310,22 @@ def handle_api(agent, path, data, ctx=None):
                         "learned": learned,
                         "memories_used": len(memories)}
         raise ValueError(f"unknown llm action {action!r}")
+    if path == "/api/connectors":
+        manager = ctx["connectors"]
+        action = _require(data, "action", str)
+        if action == "status":
+            return manager.status()
+        service = _require(data, "service", str)
+        if action == "save_app":
+            return manager.save_app(service, data.get("client_id"),
+                                    data.get("client_secret"))
+        if action == "connect_key":
+            return manager.connect_key(service, data.get("fields"))
+        if action == "disconnect":
+            return manager.disconnect(service)
+        if action == "try":
+            return manager.try_read(service, data.get("text") or "")
+        raise ValueError(f"unknown connectors action {action!r}")
     if path == "/api/sync":
         action = _require(data, "action", str)
         if action == "export":
@@ -351,7 +373,16 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
     guest_db = (os.path.join(data_dir, "guest.db")
                 if data_dir else ":memory:")
     agents = {"guest": agent if agent is not None else Aanvi(guest_db)}
+    managers = {}
     lock = threading.Lock()
+
+    def connectors_for(profile):
+        name = profile["username"] if profile else "guest"
+        if name not in managers:
+            path = (os.path.join(data_dir, "connectors-%s.json" % name)
+                    if data_dir else None)
+            managers[name] = ConnectorManager(ConnectorStore(path))
+        return managers[name]
 
     def agent_for(profile):
         if not profile:
@@ -396,8 +427,52 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     return value
             return None
 
+        def _redirect_uri(self):
+            base = os.environ.get("AANVI_PUBLIC_URL", "").rstrip("/")
+            if not base:
+                base = "http://" + self.headers.get(
+                    "Host", "127.0.0.1:8765")
+            return base + "/api/connectors/oauth/callback"
+
         def do_GET(self):
             path = self.path.split("?", 1)[0]
+            if path in ("/api/connectors/oauth/start",
+                        "/api/connectors/oauth/callback"):
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    with lock:
+                        profile = profiles.profile_for_token(
+                            self._token())
+                        manager = connectors_for(profile)
+                        if path.endswith("/start"):
+                            url = manager.oauth_start_url(
+                                query.get("service", [""])[0],
+                                self._redirect_uri())
+                            self.send_response(302)
+                            self.send_header("Location", url)
+                            self.send_header("Content-Length", "0")
+                            self.end_headers()
+                        else:
+                            if query.get("error"):
+                                raise ValueError(
+                                    "sign-in was cancelled")
+                            result = manager.oauth_callback(
+                                query.get("code", [""])[0],
+                                query.get("state", [""])[0])
+                            self.send_response(302)
+                            self.send_header(
+                                "Location",
+                                "/#apps?connected=" + result["service"])
+                            self.send_header("Content-Length", "0")
+                            self.end_headers()
+                except (ValueError, TypeError, RuntimeError) as exc:
+                    self.send_response(302)
+                    self.send_header(
+                        "Location", "/#apps?error="
+                        + urllib.parse.quote(str(exc)))
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                return
             if path == "/":
                 self._send(200, _INDEX, "text/html; charset=utf-8")
             elif path == "/manifest.webmanifest":
@@ -469,7 +544,8 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     else:
                         result = handle_api(agent, path, data, {
                             "profiles": profiles, "llm": llm,
-                            "profile": profile, "token": token})
+                            "profile": profile, "token": token,
+                            "connectors": connectors_for(profile)})
             except KeyError:
                 self._send_json(404, {"error": "not found"})
                 return

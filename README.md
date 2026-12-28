@@ -17,7 +17,7 @@ python3 server.py   # then open http://127.0.0.1:8765
 The browser UI opens on **TODAY** — tasks due, approvals waiting for
 your OK, pinned memories, quick add and search-everything — with a
 toggle for each module: **AANVI, GLANCE, NEAR, FINTRACE, WORLDLENS,
-BUYWISE, OVERLAY, PROFILE**. Every panel is wired to the real local
+BUYWISE, OVERLAY, APPS, PROFILE**. Every panel is wired to the real local
 code below. Click **Try with sample data** to see it populated.
 She is personal from day one, not generic: say `call me …`,
 `keep answers short`, `be playful`, `mix in Telugu` and she learns
@@ -38,6 +38,15 @@ answers in an emotional voice, does the action — task, memory,
 list, today — and keeps listening until you say stop. Premium
 glass UI, animated presence orb, chat bubbles; typing still works
 everywhere she talks.
+**APPS** connects your other apps — Gmail, Calendar, Drive, Docs,
+Outlook, Notion, GitHub, Canva, Zoom, Instagram, Facebook,
+Tailscale, DeepL, Gumroad, ChatGPT, or any app with a key. Tap
+Connect, sign in or paste one key, done; read-only, keys stay on
+this device, Disconnect deletes them. One honest catch: sign-in
+apps need a one-time ~3-minute free app setup in that service
+(there is no Aanvi server to register for you) — the tab walks
+you through it in plain words. See
+[docs/CONNECT-YOUR-APPS.md](docs/CONNECT-YOUR-APPS.md).
 Accessibility is built in, not bolted on: keyboard section navigation
 (arrow keys, `/` for search), screen-reader live regions and labels,
 visible focus, 44px touch targets, reduced-motion support, and
@@ -54,7 +63,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 123 tests
+python3 -m unittest discover -s tests -v   # 135 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -123,7 +132,10 @@ Closing the app no longer wipes your day — guests included.
 | Voice in/out | real, browser-native; recognition may use the browser vendor's service |
 | Local LLM | optional connector to your own Ollama/LM Studio; no model bundled |
 | Login/profile + sync | real, local profiles; sync is a file you move, no cloud |
-| Glasses, calls, device control, live integrations | mock/roadmap, not claimed |
+| App connectors (APPS tab) | real, read-only; your own keys/sign-in, stored locally |
+| Glasses, calls, device control | mock/roadmap, not claimed |
 
 Nothing sends, pays, locates or records. Voice recognition is the one
 browser-vendor exception above, and only when you press Speak.
+Connected apps are the other exception you choose: Aanvi reads from
+them only when you tap, with your own key, and never writes.
