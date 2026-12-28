@@ -19,6 +19,33 @@ Until then, run it locally. No fake link. No card.
 Free hosting can sleep. Your profile data needs the host to keep its files.
 Read [Free cloud](docs/FREE-CLOUD.md) before you rely on a free host.
 
+## Open on your Mac
+
+1. Open the permanent link in Safari or Chrome.
+2. Create your profile. That is the first screen.
+3. Safari: File, then Add to Dock, if offered.
+4. Chrome: Install Aanvi, if offered.
+5. Open her from the Dock. Tap Talk. Speak or type.
+
+Want her fully on your Mac instead?
+
+```bash
+git clone https://github.com/rssvaibhav2000-dot/AI-Portfolio.git
+cd AI-Portfolio
+python3 server.py
+```
+
+Then open http://127.0.0.1:8765 and create your profile.
+Keep that Terminal window open while you use her.
+
+## Public repo, who can change what
+
+Anyone can view this repo, download it and fork their own copy.
+Only Vaibhav and people he invites can change this original repo.
+Only Vaibhav can change the deployed app.
+Your profile, tasks and memories change your data only. They do not
+change the code for anyone else.
+
 ## See her first
 
 Real screens from the running app. Login first. Then all 14 modules.
