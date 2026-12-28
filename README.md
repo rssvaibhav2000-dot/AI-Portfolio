@@ -32,6 +32,12 @@ inside your data file. Install her like an app on every device
 [docs/FREE-CLOUD.md](docs/FREE-CLOUD.md) for the free always-on
 route (Oracle Always Free + Tailscale) with honest limits of
 sleeping free tiers. No premium anything, ever.
+**Talk with Aanvi** is a live voice conversation: tap Start
+talking, speak naturally, she listens (with live transcript),
+answers in an emotional voice, does the action — task, memory,
+list, today — and keeps listening until you say stop. Premium
+glass UI, animated presence orb, chat bubbles; typing still works
+everywhere she talks.
 Accessibility is built in, not bolted on: keyboard section navigation
 (arrow keys, `/` for search), screen-reader live regions and labels,
 visible focus, 44px touch targets, reduced-motion support, and
@@ -48,7 +54,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 122 tests
+python3 -m unittest discover -s tests -v   # 123 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`

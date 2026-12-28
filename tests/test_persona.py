@@ -223,3 +223,13 @@ class TestFreeCloudDocs(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPremiumAndLiveVoice(unittest.TestCase):
+    def test_premium_and_live_conversation_markers(self):
+        from ui import INDEX_HTML
+        for marker in ("premium polish", "Talk with Aanvi",
+                       "Start talking", "liveOrb", "transcript",
+                       "she listens, answers, and does it",
+                       "startListening", "speakLive", "addBubble"):
+            self.assertIn(marker, INDEX_HTML)

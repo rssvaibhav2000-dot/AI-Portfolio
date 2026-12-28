@@ -122,6 +122,83 @@ input[type=checkbox].tick{width:22px;height:22px;flex:none}
 @media(max-width:820px){input,select,textarea{font-size:16px}table{display:block;overflow-x:auto}header,nav,main,footer{padding-left:16px;padding-right:16px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .drop .file{color:var(--accent);font-weight:600}
+
+/* ---------- premium polish layer ---------- */
+:root{--bg:#070a12;--panel:rgba(20,26,44,.72);--panel2:rgba(28,36,60,.85);
+ --line:rgba(140,165,255,.16);--text:#f4f6ff;--muted:#a9b6d8;
+ --accent:#7db4ff;--accent2:#b18cff;--gold:#f2c879;--radius:20px}
+body{background:
+ radial-gradient(900px 520px at 88% -8%,rgba(125,180,255,.28),transparent 60%),
+ radial-gradient(760px 480px at -10% 22%,rgba(177,140,255,.20),transparent 60%),
+ radial-gradient(640px 420px at 55% 115%,rgba(242,200,121,.10),transparent 60%),
+ var(--bg);background-attachment:fixed;letter-spacing:.1px}
+header{padding:26px 34px 8px;max-width:1280px;margin:auto}
+.logo{width:52px;height:52px;border-radius:16px;font-size:24px;
+ background:linear-gradient(140deg,#7db4ff,#b18cff 60%,#f2c879);
+ box-shadow:0 10px 34px rgba(125,180,255,.45),inset 0 1px 0 rgba(255,255,255,.5)}
+header h1{font-size:25px;background:linear-gradient(90deg,#fff,#c9d9ff 55%,#e6d7ff);
+ -webkit-background-clip:text;background-clip:text;color:transparent}
+.pill{backdrop-filter:blur(14px);background:rgba(20,26,44,.55);
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+button{border-radius:13px;padding:9px 16px;backdrop-filter:blur(10px);
+ transition:transform .16s ease,border-color .16s ease,box-shadow .16s ease}
+button:hover{transform:translateY(-1px);box-shadow:0 8px 24px rgba(0,0,0,.35)}
+button:active{transform:translateY(0) scale(.98)}
+button.primary{background:linear-gradient(135deg,#6ea8fe,#9d7bff);
+ box-shadow:0 10px 28px rgba(110,168,254,.38),inset 0 1px 0 rgba(255,255,255,.45)}
+nav{padding:16px 34px;max-width:1280px;margin:auto}
+nav button{border-radius:999px;padding:10px 18px;background:rgba(20,26,44,.55)}
+nav button.active{box-shadow:0 10px 30px rgba(125,180,255,.40)}
+main{padding:6px 34px 36px;max-width:1280px;margin:auto}
+footer{max-width:1280px;margin:auto;padding:0 34px 30px}
+.hero{border-radius:24px;padding:28px 30px;
+ background:linear-gradient(135deg,rgba(125,180,255,.20),rgba(177,140,255,.14) 55%,rgba(242,200,121,.08));
+ box-shadow:0 24px 60px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.10);
+ backdrop-filter:blur(16px)}
+.hero h2{font-size:30px;letter-spacing:.8px}
+.card{border-radius:var(--radius);padding:22px;backdrop-filter:blur(16px);
+ background:linear-gradient(165deg,rgba(28,36,60,.82),rgba(16,21,38,.78));
+ box-shadow:0 20px 50px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07);
+ transition:transform .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-2px);box-shadow:0 26px 60px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.09)}
+.card h3{font-size:16px}
+input,textarea,select{border-radius:13px;background:rgba(9,13,24,.72);padding:11px 13px;
+ transition:border-color .15s ease,box-shadow .15s ease}
+input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
+ box-shadow:0 0 0 4px rgba(125,180,255,.18)}
+.out{border-radius:16px;background:rgba(9,13,24,.62);padding:15px 17px}
+.chip{transition:all .15s ease}.chip:hover{color:#fff;border-color:var(--accent)}
+.tag{padding:2px 10px}
+.drop{border-radius:20px;padding:28px}
+.glasses{border-radius:28px;background:radial-gradient(420px 240px at 50% 0%,rgba(125,180,255,.22),transparent),linear-gradient(160deg,#101a30,#070c18)}
+.overlay-card{border-radius:20px;box-shadow:0 22px 60px rgba(0,0,0,.55)}
+/* live conversation */
+.live-wrap{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.orb{width:104px;height:104px;border-radius:50%;flex:none;position:relative;
+ background:radial-gradient(circle at 32% 28%,#fff 0,#cfe2ff 12%,#7db4ff 38%,#9d7bff 72%,#4b348f 100%);
+ box-shadow:0 18px 50px rgba(125,180,255,.45),inset 0 -14px 30px rgba(0,0,0,.35),inset 0 10px 24px rgba(255,255,255,.45);
+ transition:transform .25s ease}
+.orb::after{content:"";position:absolute;inset:-14px;border-radius:50%;
+ border:1px solid rgba(125,180,255,.35);opacity:.7}
+.orb.listening{animation:orbPulse 1.15s ease-in-out infinite}
+.orb.thinking{animation:orbSpin 1.6s linear infinite;filter:saturate(1.4)}
+.orb.speaking{animation:orbTalk .55s ease-in-out infinite}
+@keyframes orbPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.09)}}
+@keyframes orbTalk{0%,100%{transform:scale(1)}50%{transform:scale(1.05,1.10)}}
+@keyframes orbSpin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.live-state{font-size:20px;font-weight:700;margin:0}
+.transcript:empty::before{content:"Your conversation will appear here.";color:var(--muted)}
+.transcript{display:flex;flex-direction:column;gap:9px;max-height:330px;overflow:auto;padding:4px}
+.bubble{max-width:86%;padding:11px 15px;border-radius:19px;line-height:1.45;
+ animation:fade .22s ease;white-space:pre-wrap;word-break:break-word}
+.bubble.you{align-self:flex-end;background:linear-gradient(135deg,#6ea8fe,#9d7bff);color:#fff;border-bottom-right-radius:6px}
+.bubble.aanvi{align-self:flex-start;background:rgba(28,36,60,.92);border:1px solid var(--line);border-bottom-left-radius:6px}
+.bubble small{display:block;opacity:.75;font-size:11.5px;margin-bottom:3px;letter-spacing:.4px}
+.interim{opacity:.65;font-style:italic}
+@media(max-width:820px){header,nav,main,footer{padding-left:16px;padding-right:16px}
+ .hero{padding:22px}.hero h2{font-size:24px}.orb{width:82px;height:82px}}
+@media(prefers-reduced-motion:reduce){.orb{animation:none!important}}
+
 </style>
 </head>
 <body>
@@ -381,6 +458,20 @@ document.addEventListener("change", async e => {
 
 /* ---------- AANVI ---------- */
 $("#body-aanvi").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>Talk with Aanvi <span>live conversation — she listens, answers, and does it</span></h3>
+ <div class="live-wrap">
+  <div class="orb" id="liveOrb" aria-hidden="true"></div>
+  <div style="flex:1;min-width:240px">
+   <p class="live-state" id="liveState">Tap Start talking, then just speak.</p>
+   <p class="muted small" id="liveHint">Try: “Remind me to book dentist tomorrow”, “Remember train platform nine”, “I am tired today”, “What is on today?” Actions happen as you talk. Say “stop” or tap End to finish.</p>
+   <div class="row"><button class="primary" id="liveStart">🎙 Start talking</button>
+   <button id="liveStop" disabled>End conversation</button>
+   <label class="switch"><input type="checkbox" id="liveSpeak" checked><span class="track"></span> she speaks back</label></div>
+  </div>
+ </div>
+ <label>Conversation</label>
+ <div class="transcript out" id="transcript" aria-live="polite"></div>
+</div>
 <div class="grid">
  <div class="card"><h3>Ask Aanvi <span>type, or tap Speak</span></h3>
   <div class="row" style="margin-top:0"><input id="aCmd" aria-label="Ask Aanvi" placeholder='remember Berlin train platform nine' value="recall train platform">
@@ -533,6 +624,126 @@ $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
     ? "Answered with your smart helper" : "Answered from what Aanvi remembers"} · used ${r.memories_used} ${r.memories_used === 1 ? "memory" : "memories"}</span>`);
   speak(r.reply, r.voice);
 }catch(e){ fail(out, e); } };
+
+
+/* ---------- live voice conversation: talk, she acts ---------- */
+const live = {on:false, rec:null, speaking:false, restart:null};
+function setLive(state, text){
+  const orb = $("#liveOrb");
+  orb.className = "orb" + (state ? " " + state : "");
+  if(text) $("#liveState").textContent = text;
+  $("#liveStart").disabled = live.on;
+  $("#liveStop").disabled = !live.on;
+}
+function addBubble(who, text, interim=false){
+  const box = $("#transcript");
+  let el = interim ? box.querySelector(".bubble.interim") : null;
+  if(!el){ el = document.createElement("div"); box.appendChild(el); }
+  el.className = "bubble " + who + (interim ? " interim" : "");
+  el.innerHTML = "<small>" + (who === "you" ? "You" : "Aanvi") + "</small>" + esc(text);
+  box.scrollTop = box.scrollHeight;
+  return el;
+}
+function speakLive(text, voice){
+  return new Promise(resolve => {
+    if(!$("#liveSpeak").checked || !("speechSynthesis" in window)){
+      resolve(); return;
+    }
+    live.speaking = true; setLive("speaking", "Aanvi is speaking…");
+    const lang = (window.__profile && window.__profile.language) || "en";
+    const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
+    const sentences = String(text).slice(0, 900).match(/[^.!?…]+[.!?…]*/g) || [String(text)];
+    let left = sentences.length;
+    const done = () => { if(--left <= 0){ live.speaking = false; resolve(); } };
+    speechSynthesis.cancel();
+    sentences.forEach(sentence => {
+      const u = new SpeechSynthesisUtterance(sentence.trim());
+      u.lang = lang; u.rate = v.rate; u.pitch = v.pitch;
+      const chosen = warmVoice(lang); if(chosen) u.voice = chosen;
+      u.onend = done; u.onerror = done;
+      speechSynthesis.speak(u);
+    });
+    setTimeout(() => { if(live.speaking){ live.speaking = false; resolve(); } },
+               4000 + String(text).length * 90);
+  });
+}
+async function liveTurn(text){
+  addBubble("you", text);
+  setLive("thinking", "Aanvi is thinking — and doing it…");
+  let reply = "Done.", voice = null;
+  try{
+    const r = await api("/api/aanvi", {text});
+    if(r.state) renderState(r.state);
+    reply = r.result.reply
+      || (r.result.results || []).map(m => m.text).join(". ")
+      || (r.result.stored ? "Saved. I'll remember that."
+        : r.result.task ? "Done: " + r.result.task.text
+        : r.result.today ? $("#greeting").textContent
+        : "Done.");
+    if(r.result.today) reply = r.result.today.greeting || reply;
+    voice = r.result.voice;
+    refreshToday().catch(() => {}); refreshPersona().catch(() => {});
+  }catch(e){ reply = "I lost the connection for a moment — your words are kept safe and will sync."; }
+  addBubble("aanvi", reply);
+  await speakLive(reply, voice);
+  if(live.on) startListening();
+}
+function startListening(){
+  if(!live.on) return;
+  if(!SR){ setLive("", "Live listening isn't available in this browser — typing below still works, and she can speak back."); return; }
+  const rec = new SR(); live.rec = rec;
+  rec.lang = (window.__profile && window.__profile.language) || "en";
+  rec.interimResults = true; rec.continuous = false;
+  setLive("listening", "Listening… speak naturally.");
+  let finalText = "";
+  rec.onresult = e => {
+    let interim = "";
+    for(const res of e.results){
+      if(res.isFinal) finalText += res[0].transcript;
+      else interim += res[0].transcript;
+    }
+    if(interim) addBubble("you", interim, true);
+    if(finalText.trim()){
+      const said = finalText.trim();
+      const ghost = $("#transcript").querySelector(".bubble.interim");
+      if(ghost) ghost.remove();
+      if(/^(stop|end|bye|goodbye|that's all|thats all)\b/i.test(said)){
+        addBubble("you", said); stopLive("Lovely talking with you. I'll keep everything safe here.");
+        return;
+      }
+      liveTurn(said);
+    }
+  };
+  rec.onerror = e => {
+    if(!live.on) return;
+    if(e.error === "not-allowed" || e.error === "service-not-allowed"){
+      stopLive("I need microphone permission to listen — allow it, then tap Start talking.");
+    } else if(e.error === "no-speech"){
+      setLive("listening", "Still here… take your time.");
+      live.restart = setTimeout(startListening, 350);
+    }
+  };
+  rec.onend = () => {
+    if(live.on && !live.speaking && !finalText.trim() &&
+       $("#liveState").textContent.startsWith("Listening"))
+      live.restart = setTimeout(startListening, 350);
+  };
+  try{ rec.start(); }catch(e){ live.restart = setTimeout(startListening, 600); }
+}
+async function stopLive(message){
+  live.on = false; clearTimeout(live.restart);
+  try{ live.rec && live.rec.stop(); }catch(e){}
+  if(message){ addBubble("aanvi", message); await speakLive(message); }
+  setLive("", message || "Tap Start talking, then just speak.");
+}
+$("#liveStart").onclick = () => {
+  live.on = true;
+  $("#aSpeak").checked = $("#liveSpeak").checked;
+  setLive("listening", "Listening… speak naturally.");
+  addBubble("aanvi", $("#greeting").textContent || "Hello, I'm listening.");
+  startListening();
+};
+$("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep everything safe here.");
 
 /* ---------- GLANCE ---------- */
 $("#body-glance").innerHTML = `
