@@ -44,7 +44,7 @@ class ModuleTalkTests(unittest.TestCase):
                        "async function moduleTalkRun(id, text)",
                        "function speakModule(text, voice)",
                        "Listening only starts when you tap",
-                       "microphone permission",
+                       "Microphone is blocked",
                        'api("/api/aanvi", {text:said})'):
             self.assertIn(marker, INDEX_HTML)
 

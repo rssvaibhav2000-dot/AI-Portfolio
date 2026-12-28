@@ -91,6 +91,7 @@ from ui import (INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS,
 MAX_BODY_BYTES = 65536
 MAX_SYNC_BYTES = 524288  # sync bundles carry memories
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_AUDIO_BYTES = 5 * 1024 * 1024
 _INDEX = INDEX_HTML.encode("utf-8")
 
 
@@ -1873,9 +1874,12 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             except ValueError:
                 self._send_json(400, {"error": "bad Content-Length"})
                 return
-            if path in ("/api/fintrace/upload", "/api/study/upload"):
-                if length < 0 or length > MAX_UPLOAD_BYTES:
-                    self._send_json(413, {"error": "file too large (max 10 MB)"})
+            if path in ("/api/fintrace/upload", "/api/study/upload",
+                        "/api/transcribe"):
+                cap = (MAX_AUDIO_BYTES if path == "/api/transcribe"
+                       else MAX_UPLOAD_BYTES)
+                if length < 0 or length > cap:
+                    self._send_json(413, {"error": "file too large"})
                     return
                 query = parse_qs(urlsplit(self.path).query)
                 try:
@@ -1886,7 +1890,13 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                             return
                         upload_agent = agent_for(upload_profile)
                         raw = self.rfile.read(length)
-                        if path == "/api/study/upload":
+                        if path == "/api/transcribe":
+                            result = brains_for(upload_profile).transcribe(
+                                raw,
+                                self.headers.get("Content-Type",
+                                                 "audio/mp4"),
+                                query.get("lang", ["en"])[0])
+                        elif path == "/api/study/upload":
                             result = handle_study_upload(
                                 upload_agent,
                                 query.get("filename", [""])[0], raw,

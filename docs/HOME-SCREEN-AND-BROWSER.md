@@ -42,6 +42,12 @@ Phone truths, plainly:
 - Speech recognition may use your browser vendor's service (Chrome
   does); only while you are talking to her. Her voice is your
   phone's own.
+- iPhone: tap Talk and choose Allow when iOS asks for the microphone.
+  If no prompt appears, check Settings, Privacy and Security,
+  Microphone, then Aanvi or Safari. In Safari, aA, Website Settings,
+  Microphone, Allow also works. iPhone records each turn and sends
+  it only to your connected Groq, OpenAI or Gemini brain for
+  transcription. Groq has a free tier. Typing always works.
 - With the app closed or the phone locked, a web app cannot run,
   browse or remind you by itself. Reminders nudge you while Aanvi
   is open; background checks (below) run where her *server* runs.

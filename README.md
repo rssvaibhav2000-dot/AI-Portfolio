@@ -245,7 +245,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 290 tests
+python3 -m unittest discover -s tests -v   # 305 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -321,7 +321,9 @@ Closing the app no longer wipes your day — guests included.
     Turso after changes, then restores it on startup if the disk came
     back empty. Ciphertext only leaves the server. Setup and honest
     limits: [docs/BACKUP.md](docs/BACKUP.md).
-  - *Voice*: 🎙 Speak uses the browser's speech recognition, and
+  - *Voice*: 🎙 Talk asks for microphone permission on your tap.
+    iPhone records and transcribes with your connected Groq, OpenAI
+    or Gemini brain. Other browsers use speech recognition, and
     "read replies aloud" uses browser speech synthesis, in your profile
     language. Note some browsers (Chrome) process recognition on the
     vendor's servers — it is a toggle, never always-on.

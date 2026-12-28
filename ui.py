@@ -998,7 +998,7 @@ $("#briefSpeak").onclick = () => loadBrief(true);
 $("#homeBrief").onclick = () => loadBrief(true);
 $("#homeBrowser").onclick = () => select("browser");
 $("#homeCaps").onclick = () => { select("aanvi"); aanviRun("what can you do?"); };
-$("#homeTalk").onclick = () => { select("aanvi"); $("#liveStart").click(); };
+$("#homeTalk").onclick = () => { const mic = requestMicrophone(); select("aanvi"); startLiveWithMic(mic); };
 $("#remAdd").onclick = async () => {
   if(!$("#remText").value.trim()) return;
   const r = await api("/api/reminders", {action:"add", text:$("#remText").value,
@@ -1307,7 +1307,183 @@ document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { $("#aCm
 /* voice: browser native, free. Note: some browsers (Chrome) process
    speech recognition on the vendor's servers: the toggle is yours. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if(!SR) $("#voiceNote").textContent = "Speaking isn't available in this browser: typing works as always.";
+/* iPhone fix: SpeechRecognition alone never asks for the mic in
+   Safari or an installed web app, it just fails not-allowed.
+   Every Talk tap first calls getUserMedia in that same tap, which
+   shows the real Allow prompt. If speech recognition is missing
+   or refused by iOS, record instead and transcribe on the server
+   with the user's connected Groq, OpenAI or Gemini brain. */
+const MIC_DENIED = "Microphone is blocked. On iPhone: Settings, " +
+  "Privacy and Security, Microphone, turn on Aanvi or Safari. " +
+  "In Safari also tap aA, Website Settings, Microphone, Allow. " +
+  "Then reopen Aanvi and tap Talk. Typing works now.";
+function micError(kind, message){
+  const e = new Error(message); e.kind = kind; return e;
+}
+function requestMicrophone(){
+  if(!window.isSecureContext)
+    return Promise.reject(micError("insecure",
+      "Microphone needs the secure Aanvi link. Open the https link, " +
+      "then tap Talk. Typing works now."));
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia)
+    return Promise.reject(micError("unsupported",
+      "This browser cannot open the microphone. Open Aanvi in Safari " +
+      "or Chrome, or type instead."));
+  return navigator.mediaDevices.getUserMedia({audio:{
+    echoCancellation:true, noiseSuppression:true}});
+}
+function stopStream(stream){
+  if(stream) stream.getTracks().forEach(t => t.stop());
+}
+async function micStream(micPromise){
+  try{ return await micPromise; }
+  catch(e){
+    if(e && e.kind) throw e;
+    if(e && (e.name === "NotAllowedError" ||
+             e.name === "SecurityError"))
+      throw micError("denied", MIC_DENIED);
+    if(e && e.name === "NotFoundError")
+      throw micError("unsupported",
+        "No microphone was found on this device. Typing works now.");
+    throw micError("failed",
+      "Microphone could not open. Tap Talk again, or type instead.");
+  }
+}
+function recordAndTranscribe(stream, lang, opts){
+  return new Promise((resolve, reject) => {
+    if(!window.MediaRecorder){
+      stopStream(stream);
+      reject(micError("unsupported",
+        "Recording is not available in this browser. Type instead."));
+      return;
+    }
+    const types = ["audio/mp4", "audio/webm;codecs=opus",
+                   "audio/webm", "audio/ogg;codecs=opus"];
+    const mime = types.find(t => {
+      try{ return MediaRecorder.isTypeSupported(t); }
+      catch(e){ return false; }});
+    let rec;
+    try{ rec = new MediaRecorder(stream, mime ? {mimeType:mime} : {}); }
+    catch(e){ stopStream(stream);
+      reject(micError("unsupported",
+        "Recording could not start. Type instead.")); return; }
+    const chunks = [];
+    let stopped = false, heardSpeech = false, lastLoud = Date.now();
+    const started = Date.now();
+    let audioCtx = null, timer = null;
+    const finish = () => {
+      if(stopped) return; stopped = true;
+      try{ if(rec.state !== "inactive") rec.stop(); }catch(e){}
+    };
+    if(opts && opts.onStopReady) opts.onStopReady(finish);
+    rec.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+    rec.onerror = () => { stopStream(stream);
+      reject(micError("failed",
+        "Recording failed. Tap Talk again, or type instead.")); };
+    rec.onstop = async () => {
+      clearInterval(timer);
+      if(audioCtx) audioCtx.close().catch(() => {});
+      stopStream(stream);
+      const blob = new Blob(chunks, {type:rec.mimeType || mime || "audio/mp4"});
+      if(blob.size < 800){
+        reject(micError("no-speech",
+          "I did not hear anything. Tap Talk and speak, or type instead."));
+        return;
+      }
+      if(opts && opts.onTranscribing) opts.onTranscribing();
+      try{
+        const r = await fetch("/api/transcribe?lang=" +
+          encodeURIComponent(lang || "en"), {method:"POST",
+          headers:{"Content-Type":blob.type || "audio/mp4"}, body:blob});
+        const data = await r.json().catch(() => ({}));
+        if(!r.ok) throw micError("transcribe",
+          data.error || "Listening failed. Type instead.");
+        resolve(data.text);
+      }catch(e){
+        reject(e && e.kind ? e : micError("transcribe",
+          "Listening failed. Check connection, or type instead."));
+      }
+    };
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if(AC){
+        audioCtx = new AC();
+        const src = audioCtx.createMediaStreamSource(stream);
+        const analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 512; src.connect(analyser);
+        const buf = new Uint8Array(analyser.fftSize);
+        timer = setInterval(() => {
+          analyser.getByteTimeDomainData(buf);
+          let sum = 0;
+          for(const v of buf){ const d = (v - 128) / 128; sum += d * d; }
+          const rms = Math.sqrt(sum / buf.length);
+          if(rms > 0.035){ heardSpeech = true; lastLoud = Date.now(); }
+          const now = Date.now();
+          if((heardSpeech && now - lastLoud > 1400) ||
+             (!heardSpeech && now - started > 9000) ||
+             now - started > 30000) finish();
+        }, 120);
+      }else{
+        timer = setTimeout(finish, 12000);
+      }
+    }catch(e){ timer = setTimeout(finish, 12000); }
+    rec.start(250);
+    if(opts && opts.onRecording) opts.onRecording();
+  });
+}
+function recogniseOnce(lang, opts){
+  return new Promise((resolve, reject) => {
+    const rec = new SR();
+    if(opts && opts.onStopReady)
+      opts.onStopReady(() => { try{ rec.stop(); }catch(e){} });
+    rec.lang = lang || "en";
+    rec.interimResults = true; rec.continuous = false;
+    let finalText = "", settled = false;
+    const done = (fn, value) => { if(!settled){ settled = true; fn(value); } };
+    rec.onresult = e => {
+      let interim = "";
+      for(const res of e.results){
+        if(res.isFinal) finalText += res[0].transcript;
+        else interim += res[0].transcript;
+      }
+      if(interim && opts && opts.onInterim) opts.onInterim(interim);
+      if(finalText.trim()) done(resolve, finalText.trim());
+    };
+    rec.onerror = e => {
+      const code = e.error || "failed";
+      if(code === "no-speech" || code === "aborted")
+        done(reject, micError("no-speech",
+          "I did not hear anything. Tap Talk and speak, or type instead."));
+      else
+        done(reject, micError("recognition-" + code,
+          "Speech listening was refused by this browser."));
+    };
+    rec.onend = () => {
+      if(finalText.trim()) done(resolve, finalText.trim());
+      else done(reject, micError("no-speech",
+        "I did not hear anything. Tap Talk and speak, or type instead."));
+    };
+    try{ rec.start(); }
+    catch(e){ done(reject, micError("recognition-start",
+      "Speech listening could not start.")); }
+  });
+}
+async function listenOnce(micPromise, lang, opts){
+  const stream = await micStream(micPromise);
+  const isiOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  /* iOS installed apps: record directly, recognition is unreliable. */
+  if(!SR || isiOS) return recordAndTranscribe(stream, lang, opts);
+  stopStream(stream);
+  try{
+    return await recogniseOnce(lang, opts);
+  }catch(e){
+    if(e && e.kind === "no-speech") throw e;
+    const again = await micStream(requestMicrophone());
+    return recordAndTranscribe(again, lang, opts);
+  }
+}
+
 /* Emotional voice: warm voice choice + feeling based pace, pitch and
    pauses between sentences, so replies sound spoken, not read out. */
 function warmVoice(lang){
@@ -1339,18 +1515,19 @@ function speak(text, voice){
     }
   });
 }
+let aMicStop = null;
 $("#aMic").onclick = () => {
-  if(!SR){ $("#voiceNote").textContent = "Speaking isn't available in this browser."; return; }
-  const rec = new SR();
-  rec.lang = (window.__profile && window.__profile.language) || "en";
-  rec.interimResults = false;
-  $("#aMic").textContent = "● Listening…";
-  rec.onresult = e => { const text = e.results[0][0].transcript;
-    $("#aCmd").value = text; aanviRun(text); };
-  rec.onend = () => { $("#aMic").textContent = "🎙 Speak"; };
-  rec.onerror = () => { $("#aMic").textContent = "🎙 Speak";
-    $("#voiceNote").textContent = "I couldn't hear you: please allow microphone access."; };
-  rec.start();
+  if(aMicStop){ aMicStop(); return; }
+  const mic = requestMicrophone();
+  $("#aMic").textContent = "● Listening… tap to stop";
+  listenOnce(mic, (window.__profile && window.__profile.language) || "en",
+    {onStopReady:fn => { aMicStop = fn; },
+     onTranscribing:() => { $("#voiceNote").textContent = "Hearing you…"; }})
+    .then(text => { $("#aCmd").value = text; aanviRun(text); })
+    .catch(e => { $("#voiceNote").textContent = e.message;
+      $("#aCmd").focus(); })
+    .finally(() => { aMicStop = null;
+      $("#aMic").textContent = "🎙 Speak"; });
 };
 $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
   show(out, "Thinking…");
@@ -1367,7 +1544,7 @@ $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
 
 
 /* ---------- live voice conversation: talk, she acts ---------- */
-const live = {on:false, rec:null, speaking:false, restart:null};
+const live = {on:false, rec:null, speaking:false, restart:null, stopListen:null, mic:null};
 function setLive(state, text){
   const orb = $("#liveOrb");
   orb.className = "orb" + (state ? " " + state : "");
@@ -1431,66 +1608,60 @@ async function liveTurn(text){
 }
 function startListening(){
   if(!live.on) return;
-  if(!SR){ setLive("", "Live listening isn't available in this browser: typing below still works, and she can speak back."); return; }
-  const rec = new SR(); live.rec = rec;
-  rec.lang = (window.__profile && window.__profile.language) || "en";
-  rec.interimResults = true; rec.continuous = false;
+  const mic = live.mic || requestMicrophone();
+  live.mic = null;
   setLive("listening", "Listening… speak naturally.");
-  let finalText = "";
-  rec.onresult = e => {
-    let interim = "";
-    for(const res of e.results){
-      if(res.isFinal) finalText += res[0].transcript;
-      else interim += res[0].transcript;
-    }
-    if(interim) addBubble("you", interim, true);
-    if(finalText.trim()){
-      const said = finalText.trim();
-      const ghost = $("#transcript").querySelector(".bubble.interim");
-      if(ghost) ghost.remove();
-      if(/^(stop|end|bye|goodbye|that's all|thats all)\b/i.test(said)){
-        addBubble("you", said); stopLive("Lovely talking with you. I'll keep everything safe here.");
-        return;
-      }
-      liveTurn(said);
-    }
-  };
-  rec.onerror = e => {
+  listenOnce(mic, (window.__profile && window.__profile.language) || "en", {
+    onStopReady:fn => { live.stopListen = fn; },
+    onInterim:text => addBubble("you", text, true),
+    onTranscribing:() => setLive("thinking", "Hearing you…")})
+  .then(said => {
+    live.stopListen = null;
     if(!live.on) return;
-    if(e.error === "not-allowed" || e.error === "service-not-allowed"){
-      stopLive("I need microphone permission to listen: allow it, then tap Start talking.");
-    } else if(e.error === "no-speech"){
+    const ghost = $("#transcript").querySelector(".bubble.interim");
+    if(ghost) ghost.remove();
+    if(/^(stop|end|bye|goodbye|that's all|thats all)/i.test(said)){
+      addBubble("you", said);
+      stopLive("Lovely talking with you. I'll keep everything safe here.");
+      return;
+    }
+    liveTurn(said);
+  })
+  .catch(e => {
+    live.stopListen = null;
+    if(!live.on) return;
+    if(e.kind === "no-speech"){
       setLive("listening", "Still here… take your time.");
       live.restart = setTimeout(startListening, 350);
+    }else{
+      stopLive(e.message);
+      $("#aCmd").focus();
     }
-  };
-  rec.onend = () => {
-    if(live.on && !live.speaking && !finalText.trim() &&
-       $("#liveState").textContent.startsWith("Listening"))
-      live.restart = setTimeout(startListening, 350);
-  };
-  try{ rec.start(); }catch(e){ live.restart = setTimeout(startListening, 600); }
+  });
 }
 async function stopLive(message){
   live.on = false; clearTimeout(live.restart);
-  try{ live.rec && live.rec.stop(); }catch(e){}
+  try{ live.stopListen && live.stopListen(); }catch(e){}
+  live.stopListen = null; live.mic = null;
   if(message){ addBubble("aanvi", message); await speakLive(message); }
   setLive("", message || "Tap Start talking, then just speak.");
 }
-$("#liveStart").onclick = () => {
+function startLiveWithMic(mic){
+  live.mic = mic;
   live.on = true;
   $("#aSpeak").checked = $("#liveSpeak").checked;
   setLive("listening", "Listening… speak naturally.");
   addBubble("aanvi", $("#greeting").textContent || "Hello, I'm listening.");
   startListening();
-};
+}
+$("#liveStart").onclick = () => startLiveWithMic(requestMicrophone());
 $("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep everything safe here.");
 
 /* ---------- talking in every module ----------
    Same Aanvi, same routing, same history: from any of the 14
    screens, without switching to the AANVI tab. Tap to talk only:
    the microphone opens on your tap and closes after one turn. */
-let moduleRec = null;
+let moduleStop = null;
 function speakModule(text, voice){
   if(!("speechSynthesis" in window)) return;
   if($("#liveSpeak") && !$("#liveSpeak").checked) return;
@@ -1529,44 +1700,25 @@ async function moduleTalkRun(id, text){
 function moduleTalk(id, btn){
   const out = $("#talk-out-" + id);
   const input = document.querySelector(`[data-talk-input="${id}"]`);
-  if(moduleRec){ try{ moduleRec.stop(); }catch(e){} moduleRec = null; }
+  if(moduleStop){ moduleStop(); return; }
+  const mic = requestMicrophone();
   if(live.on) stopLive();
-  if(!SR){
-    show(out, "Listening isn't available in this browser: type above " +
-      "and tap Ask; she still answers here and speaks back.");
-    if(input) input.focus();
-    return;
-  }
-  const rec = new SR(); moduleRec = rec;
-  rec.lang = (window.__profile && window.__profile.language) || "en";
-  rec.interimResults = true; rec.continuous = false;
   const label = btn.textContent;
   btn.textContent = "● Listening… tap to stop";
   show(out, "<p class=\"heard\">Listening… speak naturally.</p>");
-  let finalText = "";
-  rec.onresult = e => {
-    let interim = "";
-    for(const res of e.results){
-      if(res.isFinal) finalText += res[0].transcript;
-      else interim += res[0].transcript;
-    }
-    if(interim) show(out, `<p class="heard">You: ${esc(interim)}…</p>`);
-    if(finalText.trim()){
-      const said = finalText.trim();
-      if(input) input.value = said;
-      moduleTalkRun(id, said);
-    }
-  };
-  rec.onerror = e => {
-    if(e.error === "not-allowed" || e.error === "service-not-allowed")
-      show(out, "I need microphone permission to listen: allow it, " +
-        "then tap Talk again. Typing above works either way.");
-    else if(e.error === "no-speech")
-      show(out, "I didn't hear anything: tap Talk and try again, " +
-        "or type above.");
-  };
-  rec.onend = () => { btn.textContent = label; if(moduleRec === rec) moduleRec = null; };
-  try{ rec.start(); }catch(e){ btn.textContent = label; }
+  listenOnce(mic, (window.__profile && window.__profile.language) || "en", {
+    onStopReady:fn => { moduleStop = fn; },
+    onInterim:text => show(out, `<p class="heard">You: ${esc(text)}…</p>`),
+    onTranscribing:() => show(out, "<p class=\"heard\">Hearing you…</p>")})
+  .then(said => {
+    if(input) input.value = said;
+    moduleTalkRun(id, said);
+  })
+  .catch(e => {
+    show(out, esc(e.message));
+    if(input) input.focus();
+  })
+  .finally(() => { moduleStop = null; btn.textContent = label; });
 }
 document.addEventListener("click", e => {
   const talk = e.target.closest("[data-talk]");
@@ -2973,16 +3125,15 @@ async function openLesson(){
     const index = Number(b.dataset.learnRepeat);
     const expected = currentLesson.phrases[index].phrase;
     const out = $("#learn-check-" + index);
-    if(!SR){ out.textContent = "Mic practice needs Chrome/Edge: type it in Talk instead."; return; }
-    const rec = new SR(); rec.lang = lang; rec.interimResults = false;
+    const mic = requestMicrophone();
     out.textContent = "Listening…";
-    rec.onresult = async e => {
-      const said = e.results[0][0].transcript;
+    listenOnce(mic, lang, {
+      onTranscribing:() => { out.textContent = "Hearing you…"; }})
+    .then(async said => {
       const r = await api("/api/learn", {action:"check", expected, said});
       out.textContent = "Heard: " + said + ": " + r.check.verdict;
-    };
-    rec.onerror = () => { out.textContent = "Couldn't hear: allow microphone, try again."; };
-    rec.start();
+    })
+    .catch(e => { out.textContent = e.message; });
   });
 }
 $("#learnLessonGo").onclick = openLesson;
@@ -3013,7 +3164,7 @@ $("#roleplayGo").onclick = () => {
     " in " + esc(learnData ? learnData.curriculum.language : "my language") +
     ", correct me gently.”");
 };
-$("#learnTalk").onclick = () => { select("aanvi"); $("#liveStart").click(); };
+$("#learnTalk").onclick = () => { const mic = requestMicrophone(); select("aanvi"); startLiveWithMic(mic); };
 $("#placementGo").onclick = async () => {
   const answers = learnData.placement_questions.map((_,i) =>
     $("#place-" + i).checked);

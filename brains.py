@@ -14,9 +14,11 @@ stops surprises. Free routes stay: local Ollama/LM Studio, Gemini
 free tier, Groq free tier, OpenRouter free models.
 """
 
+import base64
 import datetime
 import json
 import os
+import secrets
 import urllib.error
 import urllib.request
 
@@ -228,6 +230,66 @@ class BrainStore:
                 "tokens_in": tokens_in, "tokens_out": tokens_out,
                 "est_cost_usd": round(cost, 6)}
 
+    def transcribe(self, audio, mime_type="audio/mp4", language=None,
+                   transport=None):
+        """Transcribe a short recording with a connected brain.
+
+        iPhone Safari does not reliably expose SpeechRecognition in an
+        installed web app, so Talk records instead. Groq is preferred
+        (free tier Whisper), then OpenAI Whisper, then Gemini audio.
+        Audio goes only to that chosen provider, never stored here.
+        """
+        if not audio:
+            raise ValueError("recording was empty: tap Talk and speak")
+        if len(audio) > 5 * 1024 * 1024:
+            raise ValueError("recording too long: keep it under a minute")
+        mime = str(mime_type or "audio/mp4").split(";")[0].strip()
+        provider = next((pid for pid in ("groq", "openai", "gemini")
+                         if pid in self.data["brains"]), None)
+        if not provider:
+            raise ValueError(
+                "iPhone listening needs a free Groq key: connect Groq "
+                "in PROFILE, then tap Talk again. Typing works now.")
+        self._count_ask()
+        brain = self.data["brains"][provider]
+        key = brain["key"]
+        lang = str(language or "")[:2].lower()
+        if provider == "gemini":
+            model = brain.get("model") or PROVIDERS[provider]["default_model"]
+            payload = {"contents": [{"parts": [
+                {"text": "Transcribe this speech exactly. "
+                         "Return only the words spoken."},
+                {"inline_data": {"mime_type": mime,
+                                 "data": base64.b64encode(audio).decode()}}]}],
+                "generationConfig": {"maxOutputTokens": 500}}
+            send = transport or _post_json
+            data = send(PROVIDERS[provider]["url"].format(model=model),
+                        payload, {"x-goog-api-key": key})
+            candidates = data.get("candidates") or [{}]
+            parts = ((candidates[0].get("content") or {}).get("parts")
+                     or [])
+            text = "".join(part.get("text", "") for part in parts)
+        else:
+            model = ("whisper-large-v3-turbo" if provider == "groq"
+                     else "whisper-1")
+            url = ("https://api.groq.com/openai/v1/audio/transcriptions"
+                   if provider == "groq" else
+                   "https://api.openai.com/v1/audio/transcriptions")
+            ext = {"audio/mp4": "m4a", "audio/mpeg": "mp3",
+                   "audio/wav": "wav", "audio/x-wav": "wav",
+                   "audio/webm": "webm", "audio/ogg": "ogg"}.get(mime, "m4a")
+            fields = {"model": model, "response_format": "json"}
+            if lang:
+                fields["language"] = lang
+            send = transport or _post_multipart
+            data = send(url, fields, "file", f"talk.{ext}", audio, mime,
+                        {"Authorization": f"Bearer {key}"})
+            text = data.get("text", "")
+        if not str(text).strip():
+            raise ValueError("I did not hear words: tap Talk and try again")
+        return {"text": str(text).strip(), "provider": provider,
+                "brain": PROVIDERS[provider]["name"]}
+
 
 def _post_json(url, payload, headers):
     request = urllib.request.Request(
@@ -255,3 +317,36 @@ def _post_json(url, payload, headers):
                          + (f": {detail}" if detail else ""))
     except (urllib.error.URLError, TimeoutError, OSError) as exc:
         raise ValueError(f"could not reach the brain ({exc})")
+
+
+def _post_multipart(url, fields, file_field, filename, data, mime, headers):
+    boundary = "aanvi-" + secrets.token_hex(16)
+    chunks = []
+    for name, value in fields.items():
+        chunks.append(
+            f"--{boundary}\r\nContent-Disposition: form-data; "
+            f'name="{name}"\r\n\r\n{value}\r\n'.encode())
+    chunks.append(
+        f"--{boundary}\r\nContent-Disposition: form-data; "
+        f'name="{file_field}"; filename="{filename}"\r\n'
+        f"Content-Type: {mime}\r\n\r\n".encode())
+    chunks.append(data)
+    chunks.append(f"\r\n--{boundary}--\r\n".encode())
+    request = urllib.request.Request(
+        url, data=b"".join(chunks),
+        headers={"Content-Type":
+                 f"multipart/form-data; boundary={boundary}", **headers},
+        method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=TIMEOUT) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise ValueError("the listening brain refused that key: "
+                             "check it in PROFILE")
+        if exc.code == 429:
+            raise ValueError("listening limit reached: try again later "
+                             "or type instead")
+        raise ValueError(f"listening failed ({exc.code}): type instead")
+    except (urllib.error.URLError, TimeoutError, OSError) as exc:
+        raise ValueError(f"could not reach listening service ({exc})")
