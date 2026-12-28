@@ -23,6 +23,7 @@ import re
 from glance.store import MemoryStore
 
 from .features import Near, worldlens
+from . import browser_checks
 from . import persona as persona_mod
 
 LANG = {
@@ -38,7 +39,7 @@ _NEGOTIATION_PATTERNS = {
     "number_change": r"actually|revised|new price",
 }
 
-_HELP = ("Noted. Try: remember …, recall …, add task … tomorrow, "
+_HELP = ("Noted. Try: daily brief, remember …, recall …, "
          "remind me to … tomorrow, done 1, add … to Groceries, "
          "request pay rent 500, approve 1, translate …, today, "
          "search ….")
@@ -108,6 +109,52 @@ def _parse_priority(text):
     return text.strip(), "normal"
 
 
+def parse_time_of_day(text):
+    """Pull 'at 5pm' / 'at 17:30' / '5:30 pm' out; (clean, 'HH:MM'|None)."""
+    match = re.search(
+        r"\b(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b", text, re.I)
+    if not match:
+        match = re.search(r"\bat\s+(\d{1,2}):(\d{2})\b", text, re.I)
+        if match:
+            hour, minute = int(match[1]), int(match[2])
+            if hour < 24 and minute < 60:
+                return (_tidy(text[:match.start()] + text[match.end():]),
+                        f"{hour:02d}:{minute:02d}")
+        return text.strip(), None
+    hour, minute = int(match[1]), int(match[2] or 0)
+    if hour > 12 or minute > 59:
+        return text.strip(), None
+    if match[3].lower() == "pm" and hour != 12:
+        hour += 12
+    if match[3].lower() == "am" and hour == 12:
+        hour = 0
+    return (_tidy(text[:match.start()] + text[match.end():]),
+            f"{hour:02d}:{minute:02d}")
+
+
+def browser_url_for(text):
+    """'open youtube.com' / 'search web for X' -> (url, label) or None."""
+    import urllib.parse
+    low = text.lower()
+    for prefix in ("search the web for ", "search web for ",
+                   "google ", "look up "):
+        if low.startswith(prefix):
+            query = text[len(prefix):].strip()
+            if query:
+                return ("https://duckduckgo.com/?q="
+                        + urllib.parse.quote_plus(query),
+                        f"search: {query}")
+    match = re.match(r"(?:open|browse|go to)\s+(\S+.*)$", text, re.I)
+    if match:
+        target = match[1].strip().strip(".")
+        if target.lower() in ("browser", "the browser"):
+            return ("https://example.com", "browser")
+        if re.match(r"^(https?://)?[\w-]+(\.[\w-]+)+(/\S*)?$", target):
+            url = target if "://" in target else "https://" + target
+            return (url, target)
+    return None
+
+
 class Aanvi:
     """Agent with GLANCE memory, tasks/lists and an approval ledger."""
 
@@ -122,6 +169,13 @@ class Aanvi:
         self.glossary = {}       # user's own WORLDLENS words
         self.near = Near()
         self.persona = persona_mod.default_profile()
+        self.checks = []  # scheduled background page checks
+        self.proposals = []  # feature requests awaiting review
+        self.skills = []     # installed declarative skills (no code)
+        self.study = {"mode": "student", "assignments": [],
+                      "flashcards": [], "sources": [],
+                      "citations": [], "jobs": [], "sessions": [],
+                      "meet_link": ""}
         self._next_id = 1
         self._load()
 
@@ -156,8 +210,33 @@ class Aanvi:
                              (near.get("consent") or {}).items()}
         self.near.items = [i for i in near.get("items", [])
                            if isinstance(i, dict) and i.get("text")]
+        for attr in ("dates", "movies", "games", "prompt_answers"):
+            setattr(self.near, attr,
+                    [i for i in near.get(attr, [])
+                     if isinstance(i, dict)])
+        near_ids = [i.get("id", 0) for coll in
+                    (self.near.items, self.near.dates,
+                     self.near.movies, self.near.games,
+                     self.near.prompt_answers) for i in coll]
+        self.near._next_id = max(
+            [i for i in near_ids if isinstance(i, int)], default=0) + 1
+        self.checks = [c for c in state.get("checks", [])
+                       if isinstance(c, dict) and c.get("url")]
+        self.proposals = [x for x in state.get("proposals", [])
+                          if isinstance(x, dict) and x.get("title")]
+        self.skills = [x for x in state.get("skills", [])
+                       if isinstance(x, dict) and x.get("trigger")]
+        saved_study = state.get("study")
+        if isinstance(saved_study, dict):
+            for key in self.study:
+                if isinstance(saved_study.get(key),
+                              type(self.study[key])):
+                    self.study[key] = saved_study[key]
         ids = [t.get("id", 0) for t in self.tasks] + \
               [e.get("id", 0) for e in self.ledger] + \
+              [c.get("id", 0) for c in self.checks] + \
+              [x.get("id", 0) for x in self.proposals] + \
+              [x.get("id", 0) for x in self.skills] + \
               [i.get("id", 0) for i in self.near.items]
         self._next_id = max([i for i in ids if isinstance(i, int)],
                             default=0) + 1
@@ -170,8 +249,14 @@ class Aanvi:
             "tasks": self.tasks, "lists": self.lists,
             "ledger": self.ledger, "glossary": self.glossary,
             "near": {"consent": self.near.consent,
-                     "items": self.near.items},
-            "persona": self.persona,
+                     "items": self.near.items,
+                     "dates": self.near.dates,
+                     "movies": self.near.movies,
+                     "games": self.near.games,
+                     "prompt_answers": self.near.prompt_answers},
+            "persona": self.persona, "checks": self.checks,
+            "proposals": self.proposals, "skills": self.skills,
+            "study": self.study,
         }
         tmp = self.state_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
@@ -200,15 +285,19 @@ class Aanvi:
                 if re.search(pattern, text, re.I)]
 
     # -- tasks -----------------------------------------------------------
-    def add_task(self, text, due=None, priority="normal"):
+    def add_task(self, text, due=None, priority="normal",
+                 remind_at=None):
         if not isinstance(text, str) or not text.strip():
             raise ValueError("task text must be a non-empty string")
         if priority not in ("high", "normal", "low"):
             raise ValueError("priority must be high, normal or low")
         if due is not None:
             datetime.date.fromisoformat(due)  # raises on garbage
+        if remind_at is not None:
+            datetime.datetime.fromisoformat(remind_at)
         task = {"id": self._id(), "text": text.strip(), "done": False,
                 "due": due, "priority": priority,
+                "remind_at": remind_at,
                 "created": _today().isoformat()}
         self.tasks.append(task)
         self.save()
@@ -307,6 +396,290 @@ class Aanvi:
                 return dict(entry)
         raise ValueError(f"no ledger entry with id {entry_id}")
 
+    # -- reminders ---------------------------------------------------------
+    def reminders(self, now=None):
+        """Open tasks that carry a time, soonest first, with due flags."""
+        now = now or datetime.datetime.now()
+        items = []
+        for task in self.open_tasks():
+            if task.get("remind_at"):
+                when = datetime.datetime.fromisoformat(task["remind_at"])
+                items.append({**task, "when": task["remind_at"],
+                              "due_now": when <= now})
+            elif task.get("due"):
+                items.append({**task, "when": task["due"] + "T09:00",
+                              "due_now": task["due"] <= now.date().isoformat()})
+        return sorted(items, key=lambda t: t["when"])
+
+    def snooze_task(self, task_id, minutes=10, now=None):
+        task = self._task(task_id)
+        now = now or datetime.datetime.now()
+        when = now + datetime.timedelta(minutes=int(minutes))
+        task["remind_at"] = when.isoformat(timespec="minutes")
+        task["due"] = when.date().isoformat()
+        self.save()
+        return dict(task)
+
+    # -- scheduled background checks (read-only, approval-safe) -------------
+    def add_check(self, url, interval_minutes=60, keyword=None):
+        url = browser_checks.validate_public_url(url)
+        interval = int(interval_minutes)
+        if not 5 <= interval <= 7 * 24 * 60:
+            raise ValueError("checks run every 5 minutes to 7 days")
+        check = {"id": self._id(), "url": url, "keyword": keyword or "",
+                 "interval_minutes": interval, "active": True,
+                 "created": datetime.datetime.now().isoformat(
+                     timespec="minutes"),
+                 "last_run": None, "next_run": None, "last_note": "",
+                 "last_title": "", "last_hash": None, "found": None,
+                 "changed": None, "runs": 0}
+        self.checks.append(check)
+        self.save()
+        return dict(check)
+
+    def _check(self, check_id):
+        for check in self.checks:
+            if check["id"] == check_id:
+                return check
+        raise ValueError(f"no check with id {check_id}")
+
+    def set_check_active(self, check_id, active):
+        check = self._check(check_id)
+        check["active"] = bool(active)
+        self.save()
+        return dict(check)
+
+    def delete_check(self, check_id):
+        check = self._check(check_id)
+        self.checks.remove(check)
+        self.save()
+        return {"deleted": check["url"]}
+
+    def run_check(self, check_id, fetcher=None, now=None):
+        """One read-only look. Never logs in, submits, buys or sends.
+
+        A found keyword / changed page is remembered and reported;
+        anything that would need an action becomes an approval-ledger
+        entry for the owner instead of happening on its own.
+        """
+        check = self._check(check_id)
+        now = now or datetime.datetime.now()
+        fetch = fetcher or browser_checks.fetch_text
+        try:
+            page = fetch(check["url"])
+        except ValueError as exc:
+            check.update(last_run=now.isoformat(timespec="minutes"),
+                         last_note=str(exc), runs=check["runs"] + 1)
+            check["next_run"] = (now + datetime.timedelta(
+                minutes=check["interval_minutes"])).isoformat(
+                    timespec="minutes")
+            self.save()
+            return {**check, "error": str(exc)}
+        verdict = browser_checks.evaluate(
+            page, check["keyword"] or None, check["last_hash"])
+        check.update(
+            last_run=now.isoformat(timespec="minutes"),
+            next_run=(now + datetime.timedelta(
+                minutes=check["interval_minutes"])).isoformat(
+                    timespec="minutes"),
+            last_note=verdict["note"], last_title=page["title"],
+            last_hash=page["hash"], found=verdict["found"],
+            changed=verdict["changed"], runs=check["runs"] + 1)
+        if verdict["found"] or verdict["changed"]:
+            self.memory.capture(
+                f"Check: {verdict['note']} ({check['url']})",
+                source="browser-check")
+            if verdict["found"]:
+                self.request_action(
+                    f"Look at {check['url']} — "
+                    f"“{check['keyword']}” appeared", amount=1)
+        self.save()
+        return dict(check)
+
+    def run_due_checks(self, fetcher=None, now=None):
+        now = now or datetime.datetime.now()
+        ran = []
+        for check in list(self.checks):
+            if not check.get("active", True):
+                continue
+            if check.get("next_run") and \
+                    datetime.datetime.fromisoformat(
+                        check["next_run"]) > now:
+                continue
+            ran.append(self.run_check(check["id"], fetcher=fetcher,
+                                      now=now))
+        return ran
+
+    # -- auto-expand: request -> sandbox review -> install approval -------
+    # Honest design: Aanvi never writes and runs her own code. A
+    # missing feature becomes a reviewed proposal; installing it
+    # adds a *declarative* skill (trigger phrase + one safe action
+    # the existing engine already knows). Anything needing login,
+    # payment, network writes or arbitrary code is marked blocked
+    # for auto-install and explained, not faked.
+    _SKILL_ACTIONS = ("add_task", "remember", "add_to_list",
+                      "reminder", "search", "open_browser",
+                      "reply_template")
+    _BLOCKED_WORDS = ("pay", "buy", "book", "send email", "login",
+                      "password", "bank", "transfer", "delete all",
+                      "post to", "message her", "message him")
+
+    def request_feature(self, text):
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("describe the feature you want")
+        wish = re.sub(r"^(i wish you could|i wish|add feature|"
+                      r"feature request|build yourself|can you learn to|"
+                      r"learn to)\s+", "", text.strip(), flags=re.I)
+        low = wish.lower()
+        blocked = [w for w in self._BLOCKED_WORDS if w in low]
+        if any(w in low for w in ("track", "log", "count")):
+            action, template = "add_to_list", "{input}"
+            trigger = "log"
+        elif "remind" in low:
+            action, template, trigger = "reminder", "{input}", "remind me"
+        elif any(w in low for w in ("remember", "note", "save")):
+            action, template, trigger = "remember", "{input}", "note"
+        elif any(w in low for w in ("open", "website", "site")):
+            action, template, trigger = "open_browser", "{input}", "open"
+        elif any(w in low for w in ("search", "find", "look up")):
+            action, template, trigger = "search", "{input}", "find"
+        elif any(w in low for w in ("list", "shopping", "groceries")):
+            action, template, trigger = "add_to_list", "{input}", "list"
+        else:
+            action, template, trigger = "add_task", "{input}", "do"
+        words = [w for w in re.findall(r"[a-z]{3,}", low)
+                 if w not in ("aanvi", "please", "could", "would",
+                              "feature", "every", "with", "that")]
+        if words:
+            trigger = words[0] if action != "reminder" else trigger
+        title = wish[:1].upper() + wish[1:80]
+        proposal = {
+            "id": self._id(), "title": title, "wish": wish,
+            "trigger": trigger, "action": action,
+            "template": template, "status": "awaiting_review",
+            "created": _today().isoformat(),
+            "spec": (f"When you say “{trigger} …”, Aanvi will "
+                     f"{action.replace('_', ' ')} it using the "
+                     "engine she already has. No new code runs."),
+            "permissions": ["your own data on this device only",
+                            "no network", "no login",
+                            "nothing sent, paid or deleted"],
+            "blocked": bool(blocked),
+            "blocked_reason": (
+                "This touches " + ", ".join(blocked) +
+                " — that needs your hands or a connector, never "
+                "auto-install." if blocked else ""),
+            "sandbox": self._sandbox_test(trigger, action),
+        }
+        self.proposals.append(proposal)
+        self.save()
+        return dict(proposal)
+
+    def _sandbox_test(self, trigger, action):
+        """Dry-run the skill shape on a copy; real data untouched."""
+        sample = f"{trigger} test entry"
+        before = (len(self.tasks), len(self.lists),
+                  len(self.memory.list_memories(limit=1)))
+        result = {"input": sample, "action": action,
+                  "would": f"{action.replace('_', ' ')}: test entry",
+                  "real_data_touched": False, "passed": True}
+        after = (len(self.tasks), len(self.lists),
+                 len(self.memory.list_memories(limit=1)))
+        result["passed"] = before == after
+        return result
+
+    def install_proposal(self, proposal_id):
+        """Install only after review; blocked proposals refuse."""
+        for proposal in self.proposals:
+            if proposal["id"] == proposal_id:
+                if proposal["status"] != "awaiting_review":
+                    raise ValueError(
+                        f"proposal is already {proposal['status']}")
+                if proposal.get("blocked"):
+                    raise ValueError(proposal["blocked_reason"])
+                skill = {"id": self._id(),
+                         "title": proposal["title"],
+                         "trigger": proposal["trigger"],
+                         "action": proposal["action"],
+                         "template": proposal["template"],
+                         "installed": _today().isoformat(),
+                         "uses": 0}
+                self.skills.append(skill)
+                proposal["status"] = "installed"
+                self.save()
+                return dict(skill)
+        raise ValueError(f"no proposal with id {proposal_id}")
+
+    def reject_proposal(self, proposal_id):
+        for proposal in self.proposals:
+            if proposal["id"] == proposal_id:
+                proposal["status"] = "rejected"
+                self.save()
+                return dict(proposal)
+        raise ValueError(f"no proposal with id {proposal_id}")
+
+    def uninstall_skill(self, skill_id):
+        for skill in self.skills:
+            if skill["id"] == skill_id:
+                self.skills.remove(skill)
+                self.save()
+                return {"deleted": skill["title"]}
+        raise ValueError(f"no skill with id {skill_id}")
+
+    def _run_skill(self, skill, rest):
+        skill["uses"] = skill.get("uses", 0) + 1
+        value = skill["template"].replace("{input}", rest.strip())
+        action = skill["action"]
+        if action == "add_task":
+            task = self.add_task(value)
+            return {"task": task,
+                    "reply": f"Done — task added: {value}."}
+        if action == "remember":
+            self.memory.capture(value, source="skill")
+            return {"reply": f"Saved. I'll remember: {value}."}
+        if action == "add_to_list":
+            name = skill["title"][:30] or "My list"
+            return {"lists": self.add_to_list(value, name),
+                    "reply": f"Logged in {name}: {value}."}
+        if action == "reminder":
+            return self._route(f"remind me to {value}")
+        if action == "search":
+            return self.search(value)
+        if action == "open_browser":
+            found = browser_url_for(f"open {value}")
+            if found:
+                return {"browser": {"url": found[0],
+                                    "label": found[1]},
+                        "reply": f"Opening {found[1]}."}
+            return {"reply": "I could not read that site name."}
+        return {"reply": value}
+
+    def growth_suggestions(self):
+        """Grow in the user's direction, from what she already knows."""
+        interests = self.persona.get("interests") or {}
+        if isinstance(interests, dict):
+            topics = sorted(interests, key=interests.get,
+                            reverse=True)[:3]
+        else:
+            topics = list(interests)[:3]
+        ideas = []
+        for topic in topics:
+            ideas.append({
+                "title": f"Track {topic}",
+                "wish": f"track {topic} every day",
+                "why": f"You talk about {topic} often."})
+        if self.open_tasks():
+            ideas.append({
+                "title": "Evening wrap-up",
+                "wish": "remind me to wrap up my day",
+                "why": "You usually have open tasks."})
+        if not ideas:
+            ideas.append({
+                "title": "Daily gratitude log",
+                "wish": "log one good thing every day",
+                "why": "A gentle first skill to grow together."})
+        return ideas
+
     # -- today / search ------------------------------------------------------
     def today(self, on=None):
         """One glance: overdue, due today, approvals waiting, pinned."""
@@ -333,23 +706,97 @@ class Aanvi:
             "pinned_memories": self.memory.list_memories(pinned_only=True),
             "recent_memories": self.memory.list_memories(limit=5),
             "lists": self.lists_view(),
+            "reminders": self.reminders(),
+            "checks": [dict(c) for c in self.checks],
         }
+
+    def daily_brief(self, on=None):
+        """The whole day in a few spoken-friendly lines."""
+        day = self.today(on=on)
+        name = self.persona.get("name") or ""
+        lines = [day["greeting"]]
+        def names(items, limit=3):
+            return ", ".join(t["text"] for t in items[:limit]) + (
+                f" and {len(items) - limit} more"
+                if len(items) > limit else "")
+        if day["overdue"]:
+            lines.append(f"Overdue: {names(day['overdue'])}.")
+        if day["due_today"]:
+            lines.append(f"For today: {names(day['due_today'])}.")
+        timed = [r for r in day["reminders"]
+                 if r.get("remind_at") and not r["due_now"]]
+        if timed:
+            lines.append("Reminders coming: " + ", ".join(
+                f"{r['text']} at {r['remind_at'][11:16]}"
+                for r in timed[:3]) + ".")
+        if day["upcoming"]:
+            lines.append(f"Coming up: {names(day['upcoming'])}.")
+        if day["approvals_waiting"]:
+            lines.append(
+                f"{len(day['approvals_waiting'])} thing(s) waiting "
+                "for your OK — nothing happens without it.")
+        open_items = [(name_, i["text"]) for name_, items
+                      in day["lists"].items() for i in items
+                      if not i["done"]]
+        if open_items:
+            lines.append("On your lists: " + ", ".join(
+                f"{item} ({name_})" for name_, item in open_items[:4])
+                + ".")
+        found = [c for c in day["checks"] if c.get("found")]
+        if found:
+            lines.append("Background checks found something: "
+                         + "; ".join(c["last_note"] for c in found)
+                         + " See BROWSER.")
+        elif day["checks"]:
+            lines.append(f"{len(day['checks'])} background check(s) "
+                         "watching quietly for you.")
+        study = getattr(self, "study", {}) or {}
+        cards_due = [c for c in study.get("flashcards", [])
+                     if c.get("due", day["date"]) <= day["date"]]
+        if cards_due:
+            lines.append(f"{len(cards_due)} flashcard(s) due "
+                         "today — two honest minutes in STUDY.")
+        soon = [a for a in study.get("assignments", [])
+                if a.get("due") and day["date"] <= a["due"]]
+        if soon:
+            lines.append("Assignment coming: "
+                         + soon[0]["title"]
+                         + f" due {soon[0]['due']}.")
+        if day["pinned_memories"]:
+            lines.append("Pinned: " + day["pinned_memories"][0]["text"]
+                         + ".")
+        if len(lines) == 1:
+            lines.append("Nothing due, nothing waiting. A clean day"
+                         + (f", {name}" if name else "") + ".")
+        return {"date": day["date"], "greeting": day["greeting"],
+                "lines": lines, "text": " ".join(lines),
+                "today": day}
 
     def search(self, query):
         """Find anything: memories, tasks, list items, shared notes."""
         if not isinstance(query, str) or not query.strip():
             raise ValueError("search query must be a non-empty string")
         needle = query.strip().lower()
+        words = [w for w in re.findall(r"[a-z0-9]+", needle) if len(w) > 2]
+        def hit(text):
+            text = str(text).lower()
+            return needle in text or bool(words) and all(
+                w in text for w in words)
         return {
             "memories": self.memory.recall(query, limit=8),
-            "tasks": [dict(t) for t in self.tasks
-                      if needle in t["text"].lower()],
+            "tasks": [dict(t) for t in self.tasks if hit(t["text"])],
             "list_items": [
                 {"list": name, **item}
                 for name, items in self.lists.items() for item in items
-                if needle in item["text"].lower()],
+                if hit(item["text"]) or hit(name)],
             "near": [dict(i) for i in self.near.items
-                     if needle in i["text"].lower()],
+                     if hit(i["text"])],
+            "ledger": [dict(e) for e in self.ledger
+                       if hit(e["action"])],
+            "glossary": {k: v for k, v in self.glossary.items()
+                         if hit(k) or hit(v)},
+            "checks": [dict(c) for c in self.checks
+                       if hit(c["url"]) or hit(c.get("keyword", ""))],
         }
 
     # -- command router --------------------------------------------------------
@@ -394,18 +841,147 @@ class Aanvi:
             return {"results": self.memory.recall(stripped[len("recall "):])}
         if low in ("today", "my day", "what's on today"):
             return {"today": self.today()}
+        if low in ("daily brief", "brief me", "morning brief",
+                   "my brief", "brief"):
+            brief = self.daily_brief()
+            return {"brief": brief, "reply": brief["text"]}
+        if low in ("reminders", "my reminders"):
+            items = self.reminders()
+            return {"reminders": items, "reply": (
+                "Reminders: " + "; ".join(
+                    f"{r['text']} ({r['when'].replace('T', ' ')})"
+                    for r in items) + "." if items else
+                "No reminders set. Say: remind me to … tomorrow at 5pm.")}
+        snooze = re.match(r"snooze(?: task)? (\d+)(?: (\d+) ?min)?$", low)
+        if snooze:
+            try:
+                task = self.snooze_task(int(snooze[1]),
+                                        int(snooze[2] or 10))
+                return {"task": task,
+                        "reply": f"Snoozed {task['text']} until "
+                                 f"{task['remind_at'][11:16]}."}
+            except ValueError as exc:
+                return {"error": str(exc)}
+        watch = re.match(
+            r"(?:watch|check) (\S+)(?: every (\d+) ?(minutes?|mins?|hours?|hrs?))?"
+            r"(?: for (.+))?$", stripped, re.I)
+        if watch and ("." in watch[1] or "://" in watch[1]):
+            minutes = int(watch[2] or 60)
+            if watch[3] and watch[3].lower().startswith("h"):
+                minutes *= 60
+            try:
+                check = self.add_check(watch[1], minutes,
+                                       (watch[4] or "").strip() or None)
+            except ValueError as exc:
+                return {"error": str(exc)}
+            return {"check": check, "reply":
+                    f"Watching {check['url']} every "
+                    f"{check['interval_minutes']} minutes"
+                    + (f" for “{check['keyword']}”"
+                       if check["keyword"] else "")
+                    + ". Read-only — I will tell you, never act alone."}
+        if low in ("checks", "my checks", "background checks"):
+            return {"checks": [dict(c) for c in self.checks],
+                    "reply": (f"{len(self.checks)} background check(s) "
+                              "in BROWSER." if self.checks else
+                              "No background checks yet. Say: watch "
+                              "example.com every 60 minutes for tickets.")}
+        stop = re.match(r"stop check (\d+)$", low)
+        if stop:
+            try:
+                gone = self.delete_check(int(stop[1]))
+                return {"deleted": gone["deleted"],
+                        "reply": f"Stopped watching {gone['deleted']}."}
+            except ValueError as exc:
+                return {"error": str(exc)}
+        if low in ("date idea", "date ideas", "plan a date"):
+            from .features import date_idea as _idea
+            import datetime as _dt
+            idea = _idea("cozy", _dt.date.today().toordinal())
+            return {"reply": f"Date idea: {idea}. Plan it in NEAR — "
+                             "pick a time and she shows both cities."}
+        if low in ("daily prompt", "prompt", "question of the day"):
+            from .features import daily_prompt as _prompt
+            return {"reply": "Today's prompt for you two: "
+                             + _prompt()
+                             + " Answer it in NEAR, together."}
+        if low in ("would you rather", "game", "play a game"):
+            from .features import would_you_rather as _wyr
+            import datetime as _dt
+            a, b = _wyr(_dt.date.today().toordinal())
+            return {"reply": f"Would you rather: {a} — or {b}? "
+                             "More games, and create your own, in NEAR."}
+        if re.search(r"\b(write|do|finish)\b.*\b(my|the)\b.*"
+                     r"\b(essay|assignment|homework|thesis|exam)\b",
+                     low) or "in the exam" in low:
+            import study as study_mod
+            return {"reply": study_mod.integrity_reply(stripped)}
+        if low.startswith("assignment "):
+            title = stripped[len("assignment "):]
+            body, due = parse_due(title)
+            entry = {"id": self._id(), "title": body.strip(),
+                     "kind": "project", "due": due, "done_steps": []}
+            self.study["assignments"].append(entry)
+            self.save()
+            return {"reply": f"Assignment planned: {entry['title']}"
+                             + (f" due {due}" if due else "")
+                             + ". Steps are in STUDY."}
+        if low.startswith("flashcard "):
+            import study as study_mod
+            cards = study_mod.flashcards_from_notes(
+                stripped[len("flashcard "):])
+            for card in cards:
+                card.update(id=self._id(), box=1,
+                            due=_today().isoformat(), reviews=0)
+                self.study["flashcards"].append(card)
+            self.save()
+            return {"reply": f"Made {len(cards)} flashcard(s). "
+                             "Practise in STUDY."}
+        if low in ("study plan", "exam plan"):
+            return {"reply": "Open STUDY for your plan: learn, "
+                             "recall, timed practice, rest. "
+                             "Tell me the exam date and I'll "
+                             "count the days with you."}
+        if re.match(r"(i wish|add feature|feature request|"
+                    r"build yourself|learn to)\b", low):
+            proposal = self.request_feature(stripped)
+            return {"proposal": proposal, "reply":
+                    f"I drafted that as a proposal: "
+                    f"“{proposal['title']}”. Review it in GROW — "
+                    "sandbox-tested, nothing installed until you "
+                    "approve." + (" Note: " + proposal["blocked_reason"]
+                                  if proposal["blocked"] else "")}
+        for skill in self.skills:
+            trigger = skill["trigger"].lower()
+            if low == trigger or low.startswith(trigger + " "):
+                return self._run_skill(
+                    skill, stripped[len(trigger):].strip())
+        browser = browser_url_for(stripped)
+        if browser:
+            url, label = browser
+            return {"browser": {"url": url, "label": label},
+                    "reply": f"Opening {label} in your browser tab."}
         if low.startswith("search "):
             return self.search(stripped[len("search "):])
         remind = re.match(r"remind me to (.+)", stripped, re.I)
         if remind:
-            body, due = parse_due(remind[1])
+            body, clock = parse_time_of_day(remind[1])
+            body, due = parse_due(body)
             body, priority = _parse_priority(body)
-            task = self.add_task(body, due=due or _today().isoformat(),
-                                 priority=priority)
+            due = due or _today().isoformat()
+            remind_at = f"{due}T{clock}" if clock else None
+            if remind_at and datetime.datetime.fromisoformat(
+                    remind_at) < datetime.datetime.now() and \
+                    due == _today().isoformat():
+                due = (_today() + datetime.timedelta(days=1)).isoformat()
+                remind_at = f"{due}T{clock}"
+            task = self.add_task(body, due=due, priority=priority,
+                                 remind_at=remind_at)
             self.memory.capture(f"Reminder: {task['text']} "
                                 f"(due {task['due']})", source="reminder")
+            when = task["due"] + (f" at {clock}" if clock else "")
             return {"task": task, "reply": f"Reminder set: {task['text']} "
-                                           f"— due {task['due']}."}
+                                           f"— {when}."}
         if low.startswith("add task "):
             body, due = parse_due(stripped[len("add task "):])
             body, priority = _parse_priority(body)

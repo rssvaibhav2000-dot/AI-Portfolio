@@ -14,6 +14,10 @@ class Near:
     def __init__(self):
         self.items = []
         self.consent = {}
+        self.dates = []          # planned long-distance dates
+        self.movies = []         # watch-together queue with votes
+        self.games = []          # games they created themselves
+        self.prompt_answers = [] # daily prompt answers
         self._next_id = 1
 
     def set_consent(self, person, ok):
@@ -36,6 +40,138 @@ class Near:
 
     def timeline(self):
         return [dict(item) for item in self.items]
+
+    # -- long-distance together -------------------------------------
+    def _require_consent(self, person):
+        if not self.consent.get(person):
+            return {"shared": False, "reason": "consent_required"}
+        return None
+
+    def plan_date(self, person, title, when, idea="",
+                  city_a="", city_b="", offset_hours=0):
+        refused = self._require_consent(person)
+        if refused:
+            return refused
+        if not str(title).strip() or not str(when).strip():
+            raise ValueError("a date needs a title and a time")
+        import datetime as _dt
+        start = _dt.datetime.fromisoformat(str(when))
+        other = start + _dt.timedelta(hours=float(offset_hours or 0))
+        entry = {"id": self._next_id, "person": person,
+                 "title": str(title).strip(),
+                 "when": start.isoformat(timespec="minutes"),
+                 "idea": str(idea or ""), "city_a": str(city_a or ""),
+                 "city_b": str(city_b or ""),
+                 "when_other": other.isoformat(timespec="minutes")}
+        self._next_id += 1
+        self.dates.append(entry)
+        self.share(person, "date",
+                   f"{entry['title']} · {entry['when'].replace('T',' ')}")
+        return {"shared": True, "date": dict(entry)}
+
+    def upcoming_dates(self, now=None):
+        import datetime as _dt
+        now = now or _dt.datetime.now()
+        out = []
+        for entry in sorted(self.dates, key=lambda d: d["when"]):
+            start = _dt.datetime.fromisoformat(entry["when"])
+            out.append({**entry,
+                        "in_hours": round(
+                            (start - now).total_seconds() / 3600, 1)})
+        return out
+
+    def add_movie(self, person, title, link=""):
+        refused = self._require_consent(person)
+        if refused:
+            return refused
+        if not str(title).strip():
+            raise ValueError("a film needs a title")
+        if link and not str(link).lower().startswith(
+                ("http://", "https://")):
+            raise ValueError("watch link must start with http(s)://")
+        entry = {"id": self._next_id, "person": person,
+                 "title": str(title).strip(), "link": str(link or ""),
+                 "votes": 0, "watched": False}
+        self._next_id += 1
+        self.movies.append(entry)
+        return {"shared": True, "movie": dict(entry)}
+
+    def vote_movie(self, movie_id):
+        for entry in self.movies:
+            if entry["id"] == movie_id:
+                entry["votes"] += 1
+                return dict(entry)
+        raise ValueError(f"no film with id {movie_id}")
+
+    def pick_movie(self, seed=0):
+        queue = [m for m in self.movies if not m["watched"]]
+        if not queue:
+            return None
+        top = max(m["votes"] for m in queue)
+        finalists = [m for m in queue if m["votes"] == top]
+        return dict(finalists[int(seed) % len(finalists)])
+
+    def mark_watched(self, movie_id):
+        for entry in self.movies:
+            if entry["id"] == movie_id:
+                entry["watched"] = True
+                return dict(entry)
+        raise ValueError(f"no film with id {movie_id}")
+
+    def answer_prompt(self, person, answer, on=None):
+        refused = self._require_consent(person)
+        if refused:
+            return refused
+        if not str(answer).strip():
+            raise ValueError("an answer is needed")
+        import datetime as _dt
+        day = (on or _dt.date.today()).isoformat()
+        entry = {"id": self._next_id, "person": person, "date": day,
+                 "prompt": daily_prompt(_dt.date.fromisoformat(day)),
+                 "answer": str(answer).strip()}
+        self._next_id += 1
+        self.prompt_answers.append(entry)
+        return {"shared": True, "entry": dict(entry)}
+
+    def create_game(self, person, name, questions):
+        """Their own quiz: [{question, answer}, ...], played together."""
+        refused = self._require_consent(person)
+        if refused:
+            return refused
+        clean = [{"question": str(q.get("question", "")).strip(),
+                  "answer": str(q.get("answer", "")).strip()}
+                 for q in (questions or []) if isinstance(q, dict)]
+        clean = [q for q in clean if q["question"] and q["answer"]]
+        if not str(name).strip() or not clean:
+            raise ValueError(
+                "a game needs a name and at least one question+answer")
+        entry = {"id": self._next_id, "person": person,
+                 "name": str(name).strip(), "questions": clean,
+                 "plays": 0, "best_score": None}
+        self._next_id += 1
+        self.games.append(entry)
+        return {"shared": True, "game": dict(entry)}
+
+    def score_game(self, game_id, score):
+        for entry in self.games:
+            if entry["id"] == game_id:
+                entry["plays"] += 1
+                score = int(score)
+                if entry["best_score"] is None or \
+                        score > entry["best_score"]:
+                    entry["best_score"] = score
+                return dict(entry)
+        raise ValueError(f"no game with id {game_id}")
+
+    def state(self):
+        return {"consent": dict(self.consent),
+                "items": self.timeline(),
+                "dates": self.upcoming_dates(),
+                "movies": [dict(m) for m in self.movies],
+                "games": [dict(g) for g in self.games],
+                "prompt_answers": [dict(a)
+                                   for a in self.prompt_answers],
+                "prompt_today": daily_prompt()}
 
     def delete(self, item_id):
         for item in self.items:
@@ -124,3 +260,67 @@ def overlay_card(title, lines, width=42):
         "│ " + re.sub(r"\s+", " ", line).ljust(inner)[:inner] + " │"
         for line in body
     )
+
+
+# --- NEAR long-distance: dates, watch-together, games, daily prompt ---
+# Curated local decks: no network, no account, works offline. Real
+# sync between two phones still needs the same Aanvi server/profile
+# or the data file -- NEAR never pretends otherwise.
+
+DATE_IDEAS = {
+    "cozy": ["Cook the same recipe on video call, eat together",
+             "Blanket fort + childhood stories, hot chocolate both sides",
+             "Read one chapter of the same book aloud, alternate pages"],
+    "fun": ["Online quiz night: loser picks next week's film",
+            "Draw each other in 5 minutes, no erasing, frame the worst",
+            "Same playlist, dance break between songs, camera on"],
+    "romantic": ["Sunset on one side, sunrise on the other, same call",
+                 "Write letters, open them together on the call",
+                 "Recreate your first date from your own kitchens"],
+    "free": ["Walk your own streets on call, show each other everything",
+             "Stargazing: same constellation app, same sky, different roofs",
+             "Photo hunt: 10 things that remind you of them, 15 minutes"],
+}
+
+DAILY_PROMPTS = [
+    "What small thing today made you think of me?",
+    "If we had one free day together tomorrow, first thing?",
+    "What is a song that sounds like us right now?",
+    "Tell me one thing you are proud of this week.",
+    "What do you want our next meeting to feel like?",
+    "A place you want to show me in your city?",
+    "What made you laugh today?",
+    "One thing you wish I could taste from where you are?",
+    "What is the kindest thing someone did for you lately?",
+    "If distance disappeared for one hour, how would we spend it?",
+    "What are you learning about yourself right now?",
+    "Describe your perfect slow morning, together.",
+    "What is a tiny ritual of ours you want to keep forever?",
+    "Which photo of us do you look at most, and why?",
+]
+
+WOULD_YOU_RATHER = [
+    ("Beach sunrise", "Mountain sunset"),
+    ("Cook together", "Order the same food"),
+    ("One long call weekly", "Little calls every day"),
+    ("Travel somewhere new", "Return to a favourite place"),
+    ("Watch a film", "Play a game"),
+    ("Handwritten letters", "Voice notes"),
+    ("City lights", "Quiet village"),
+    ("Dance in the kitchen", "Sing in the car"),
+]
+
+
+def date_idea(mood="cozy", seed=0):
+    ideas = DATE_IDEAS.get(str(mood).lower(), DATE_IDEAS["cozy"])
+    return ideas[int(seed) % len(ideas)]
+
+
+def daily_prompt(on=None):
+    import datetime as _dt
+    on = on or _dt.date.today()
+    return DAILY_PROMPTS[on.toordinal() % len(DAILY_PROMPTS)]
+
+
+def would_you_rather(seed=0):
+    return list(WOULD_YOU_RATHER[int(seed) % len(WOULD_YOU_RATHER)])

@@ -29,6 +29,16 @@ no network calls out. JSON API:
     POST /api/tasks        {"action": "add"|"done"|"delete", ...}
     POST /api/lists        {"action": "toggle"|"remove", "list", "item"}
     POST /api/ledger       {"action": "approve"|"reject", "id": n}
+    POST /api/brief        {}  -> daily brief lines + today
+    POST /api/reminders    {"action": "list"|"add"|"snooze"|"done", ...}
+    POST /api/checks       {"action": "list"|"add"|"run"|"pause"|
+                            "resume"|"delete", ...}  background checks
+    POST /api/study        {"action": "state"|"mode"|"assignment"|
+                            "flashcards"|"review"|"source"|"cite"|
+                            "deck"|"jobs", ...}
+    GET  /api/study/download?id=N&format=pptx|docx|md
+    POST /api/brain        {"action": "status"|"connect"|"disconnect"|
+                            "select"|"settings", "provider": "claude"...}
     POST /api/connectors   {"action": "status"|"save_app"|"connect_key"|
                             "disconnect"|"try", "service": "gmail", ...}
     GET  /api/connectors/oauth/start?service=gmail   -> sign-in redirect
@@ -54,7 +64,9 @@ from integrations import (LocalLLM, ProfileStore, export_bundle,
                           import_bundle)
 from aanvi import persona as persona_mod
 from connectors import ConnectorManager, ConnectorStore
-from ui import INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS, ICON_SVG
+from brains import BrainStore
+from ui import (INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS,
+                ICON_SVG, icon_png)
 
 MAX_BODY_BYTES = 65536
 MAX_SYNC_BYTES = 524288  # sync bundles carry memories
@@ -70,6 +82,10 @@ def _state(agent):
         "glossary": dict(agent.glossary),
         "persona": persona_mod.public_profile(agent.persona),
         "today": agent.today(),
+        "reminders": agent.reminders(),
+        "checks": [dict(c) for c in agent.checks],
+        "proposals": [dict(x) for x in agent.proposals],
+        "skills": [dict(x) for x in agent.skills],
     }
 
 
@@ -85,9 +101,44 @@ def seed_demo(agent):
     agent.command("add Oat Milk to Groceries")
     agent.command("add Coffee to Groceries")
     agent.command("request pay rent 500")
+    agent.command("remind me to call mum today at 6pm")
+    if not agent.checks:
+        try:
+            agent.add_check("https://example.com", 60, "Example")
+        except ValueError:
+            pass  # offline DNS: demo still works without the check
     agent.near.set_consent("Partner", True)
     agent.near.share("Partner", "plan",
                      "Sunset at Tempelhofer Feld, Saturday 19:40")
+    if not agent.near.dates:
+        import datetime as _dt
+        saturday = _dt.datetime.now() + _dt.timedelta(days=3)
+        agent.near.plan_date(
+            "Partner", "Cook the same recipe together",
+            saturday.strftime("%Y-%m-%dT19:00"),
+            idea="Same pasta, video call, eat together",
+            city_a="Berlin", city_b="Kathmandu", offset_hours=3.75)
+        agent.near.add_movie("Partner", "Your favourite film",
+                             "https://example.com")
+        agent.near.create_game("Partner", "How well do you know me?", [
+            {"question": "My comfort food?", "answer": "Momos"},
+            {"question": "City I want us to visit?", "answer": "Pokhara"}])
+        agent.save()
+    if not agent.study["assignments"]:
+        import datetime as _dt
+        agent.study["assignments"].append({
+            "id": agent._id(), "title": "History essay",
+            "subject": "History", "kind": "essay",
+            "due": (_dt.date.today()
+                    + _dt.timedelta(days=5)).isoformat(),
+            "steps": __import__("study").assignment_steps("essay"),
+            "done_steps": [0, 1]})
+        agent.study["flashcards"].append({
+            "id": agent._id(),
+            "front": "Capital of Nepal?", "back": "Kathmandu",
+            "box": 1, "due": _dt.date.today().isoformat(),
+            "reviews": 0})
+        agent.save()
     return _state(agent)
 
 
@@ -131,6 +182,69 @@ def handle_api(agent, path, data, ctx=None):
         return {"today": agent.today(), "state": _state(agent)}
     if path == "/api/search":
         return agent.search(_require(data, "query", str))
+    if path == "/api/brief":
+        return {"brief": agent.daily_brief(), "state": _state(agent)}
+    if path == "/api/reminders":
+        action = data.get("action") or "list"
+        if action == "list":
+            return {"reminders": agent.reminders()}
+        if action == "add":
+            text = _require(data, "text", str)
+            when = data.get("remind_at") or None
+            due = when[:10] if when else data.get("due")
+            task = agent.add_task(text, due=due, remind_at=when,
+                                  priority=data.get("priority")
+                                  or "normal")
+            return {"task": task, "state": _state(agent)}
+        if action == "snooze":
+            task = agent.snooze_task(int(data["id"]),
+                                     int(data.get("minutes") or 10))
+            return {"task": task, "state": _state(agent)}
+        if action == "done":
+            task = agent.set_task_done(int(data["id"]), True)
+            return {"task": task, "state": _state(agent)}
+        raise ValueError(f"unknown reminders action {action!r}")
+    if path == "/api/checks":
+        action = data.get("action") or "list"
+        if action == "list":
+            return {"checks": [dict(c) for c in agent.checks]}
+        if action == "add":
+            check = agent.add_check(
+                _require(data, "url", str),
+                int(data.get("interval_minutes") or 60),
+                (data.get("keyword") or "").strip() or None)
+            return {"check": check, "state": _state(agent)}
+        if action == "run":
+            check = agent.run_check(int(data["id"]))
+            return {"check": check, "state": _state(agent)}
+        if action in ("pause", "resume"):
+            check = agent.set_check_active(int(data["id"]),
+                                           action == "resume")
+            return {"check": check, "state": _state(agent)}
+        if action == "delete":
+            return {**agent.delete_check(int(data["id"])),
+                    "state": _state(agent)}
+        raise ValueError(f"unknown checks action {action!r}")
+    if path == "/api/grow":
+        action = data.get("action") or "list"
+        if action == "list":
+            return {"proposals": [dict(x) for x in agent.proposals],
+                    "skills": [dict(x) for x in agent.skills],
+                    "suggestions": agent.growth_suggestions()}
+        if action == "request":
+            proposal = agent.request_feature(
+                _require(data, "text", str))
+            return {"proposal": proposal, "state": _state(agent)}
+        if action == "install":
+            skill = agent.install_proposal(int(data["id"]))
+            return {"skill": skill, "state": _state(agent)}
+        if action == "reject":
+            proposal = agent.reject_proposal(int(data["id"]))
+            return {"proposal": proposal, "state": _state(agent)}
+        if action == "uninstall":
+            return {**agent.uninstall_skill(int(data["id"])),
+                    "state": _state(agent)}
+        raise ValueError(f"unknown grow action {action!r}")
     if path == "/api/tasks":
         action = _require(data, "action", str)
         if action == "add":
@@ -214,7 +328,71 @@ def handle_api(agent, path, data, ctx=None):
             return result
         if action == "timeline":
             return {"items": agent.near.timeline(),
-                    "consent": dict(agent.near.consent)}
+                    "consent": dict(agent.near.consent),
+                    "near": agent.near.state()}
+        if action == "state":
+            from aanvi.features import (date_idea, daily_prompt,
+                                        would_you_rather)
+            import datetime as _dt
+            seed = _dt.date.today().toordinal()
+            return {"near": agent.near.state(),
+                    "idea": date_idea(data.get("mood") or "cozy", seed),
+                    "prompt": daily_prompt(),
+                    "wyr": would_you_rather(seed)}
+        if action == "date_idea":
+            from aanvi.features import date_idea
+            import datetime as _dt
+            return {"idea": date_idea(
+                data.get("mood") or "cozy",
+                int(data.get("seed")
+                    or _dt.date.today().toordinal()))}
+        if action == "plan_date":
+            result = agent.near.plan_date(
+                _require(data, "person", str),
+                _require(data, "title", str),
+                _require(data, "when", str),
+                idea=data.get("idea") or "",
+                city_a=data.get("city_a") or "",
+                city_b=data.get("city_b") or "",
+                offset_hours=data.get("offset_hours") or 0)
+            agent.save()
+            return {**result, "near": agent.near.state()}
+        if action == "movie_add":
+            result = agent.near.add_movie(
+                _require(data, "person", str),
+                _require(data, "title", str),
+                data.get("link") or "")
+            agent.save()
+            return {**result, "near": agent.near.state()}
+        if action == "movie_vote":
+            agent.near.vote_movie(int(data["id"])); agent.save()
+            return {"near": agent.near.state()}
+        if action == "movie_pick":
+            import datetime as _dt
+            return {"pick": agent.near.pick_movie(
+                _dt.date.today().toordinal()),
+                "near": agent.near.state()}
+        if action == "movie_watched":
+            agent.near.mark_watched(int(data["id"])); agent.save()
+            return {"near": agent.near.state()}
+        if action == "prompt_answer":
+            result = agent.near.answer_prompt(
+                _require(data, "person", str),
+                _require(data, "answer", str))
+            agent.save()
+            return {**result, "near": agent.near.state()}
+        if action == "game_create":
+            result = agent.near.create_game(
+                _require(data, "person", str),
+                _require(data, "name", str),
+                data.get("questions") or [])
+            agent.save()
+            return {**result, "near": agent.near.state()}
+        if action == "game_score":
+            agent.near.score_game(int(data["id"]),
+                                  int(data.get("score") or 0))
+            agent.save()
+            return {"near": agent.near.state()}
         raise ValueError(f"unknown near action {action!r}")
     if path == "/api/fintrace":
         trace = FinTrace.from_csv(_require(data, "csv", str))
@@ -261,8 +439,17 @@ def handle_api(agent, path, data, ctx=None):
             profiles.logout(ctx.get("token"))
             return {"logged_out": True, "_clear_cookie": True}
         if action == "me":
+            llm_status = ctx["llm"].status()
+            brains = ctx.get("brains")
+            if brains:
+                provider, brain = brains.active_brain()
+                llm_status["brain"] = (
+                    {"provider": provider, "model": brain["model"]}
+                    if provider else None)
+                if provider:
+                    llm_status["available"] = True
             return {"profile": ctx.get("profile"),
-                    "llm": ctx["llm"].status()}
+                    "llm": llm_status}
         if action == "update":
             if not ctx.get("profile"):
                 raise ValueError("log in first")
@@ -283,6 +470,27 @@ def handle_api(agent, path, data, ctx=None):
             agent.save()
             emotion = persona_mod.detect_emotion(text)
             system = persona_mod.persona_prompt(agent.persona, context)
+            brains = ctx.get("brains")
+            if brains and brains.active_brain()[0]:
+                try:
+                    share = brains.data.get("share_memories", True)
+                    brain_system = system if share else (
+                        "You are Aanvi, a warm personal assistant. "
+                        "Answer helpfully and briefly.")
+                    result = brains.chat(brain_system, text)
+                    result["reply"] = persona_mod.warm_wrap(
+                        agent.persona, result["reply"], emotion)
+                    return {**result, "available": True,
+                            "source": "brain", "emotion": emotion,
+                            "voice": persona_mod.voice_for(emotion),
+                            "learned": learned,
+                            "memories_used": len(memories)
+                            if share else 0}
+                except ValueError as exc:
+                    brain_error = str(exc)
+                # fall through to local/memory, honestly labelled
+            else:
+                brain_error = None
             try:
                 result = llm.chat(text, context, system=system)
                 result["reply"] = persona_mod.warm_wrap(
@@ -304,12 +512,41 @@ def handle_api(agent, path, data, ctx=None):
                     fallback = persona_mod.greeting(
                         agent.persona, agent.today())
                 return {"available": False, "reply": fallback,
-                        "source": "memory-fallback", "detail": str(exc),
+                        "source": "memory-fallback",
+                        "detail": brain_error or str(exc),
                         "emotion": emotion,
                         "voice": persona_mod.voice_for(emotion),
                         "learned": learned,
                         "memories_used": len(memories)}
         raise ValueError(f"unknown llm action {action!r}")
+    if path == "/api/study":
+        return _study_api(agent, data, ctx)
+    if path == "/api/brain":
+        brains = ctx["brains"]
+        action = data.get("action") or "status"
+        if action == "status":
+            return {"brain": brains.status()}
+        if action == "connect":
+            status = brains.connect(
+                _require(data, "provider", str),
+                _require(data, "key", str),
+                data.get("model") or None)
+            return {"brain": status}
+        if action == "disconnect":
+            return {"brain": brains.disconnect(
+                _require(data, "provider", str))}
+        if action == "select":
+            return {"brain": brains.select(data.get("provider"))}
+        if action == "settings":
+            return {"brain": brains.settings(
+                share_memories=data.get("share_memories"),
+                daily_cap=data.get("daily_cap"))}
+        if action == "test":
+            result = brains.chat(
+                "You are Aanvi. Reply in one short warm sentence.",
+                "Say hello and that you are connected.")
+            return {"test": result, "brain": brains.status()}
+        raise ValueError(f"unknown brain action {action!r}")
     if path == "/api/connectors":
         manager = ctx["connectors"]
         action = _require(data, "action", str)
@@ -360,8 +597,207 @@ def handle_upload(filename, data, threshold=10000, expected=0):
     return result
 
 
+def _study_api(agent, data, ctx):
+    import datetime as _dt
+    import study as study_mod
+    import study_deck
+    action = data.get("action") or "state"
+    study = agent.study
+    if action == "state":
+        today = _dt.date.today().isoformat()
+        return {"study": study,
+                "due_cards": [c for c in study["flashcards"]
+                              if c.get("due", today) <= today],
+                "integrity": study_mod.INTEGRITY_NOTE,
+                "disclosure": study_mod.DISCLOSURE}
+    if action == "mode":
+        mode = _require(data, "mode", str)
+        if mode not in study_mod.MODES:
+            raise ValueError(f"mode must be one of {study_mod.MODES}")
+        study["mode"] = mode
+        agent.save()
+        return {"study": study}
+    if action == "assignment":
+        kind = data.get("kind") or "project"
+        entry = {"id": agent._id(),
+                 "title": _require(data, "title", str),
+                 "subject": data.get("subject") or "",
+                 "kind": kind, "due": data.get("due") or None,
+                 "steps": study_mod.assignment_steps(kind),
+                 "done_steps": []}
+        study["assignments"].append(entry)
+        agent.save()
+        return {"assignment": entry, "study": study}
+    if action == "assignment_step":
+        for entry in study["assignments"]:
+            if entry["id"] == int(data["id"]):
+                step = int(data["step"])
+                done = set(entry.get("done_steps") or [])
+                done.symmetric_difference_update({step})
+                entry["done_steps"] = sorted(done)
+                agent.save()
+                return {"assignment": entry, "study": study}
+        raise ValueError("no such assignment")
+    if action == "plan":
+        return {"plan": study_mod.study_plan(
+            int(data.get("days") or 7),
+            int(data.get("minutes") or 50))}
+    if action == "flashcards":
+        cards = study_mod.flashcards_from_notes(
+            _require(data, "text", str))
+        for card in cards:
+            card.update(id=agent._id(), box=1,
+                        due=_dt.date.today().isoformat(), reviews=0)
+            study["flashcards"].append(card)
+        agent.save()
+        return {"added": len(cards), "study": study}
+    if action == "review":
+        for card in study["flashcards"]:
+            if card["id"] == int(data["id"]):
+                card.update(study_mod.review_card(
+                    card, bool(data.get("known"))))
+                agent.save()
+                return {"card": card, "study": study}
+        raise ValueError("no such flashcard")
+    if action == "source":
+        entry = {"id": agent._id(),
+                 "author": data.get("author") or "",
+                 "year": data.get("year") or "",
+                 "title": _require(data, "title", str),
+                 "source": data.get("source") or "",
+                 "url": data.get("url") or "",
+                 "notes": data.get("notes") or ""}
+        entry["check"] = study_mod.source_check(entry)
+        entry["reference"] = study_mod.citation(
+            data.get("style") or "apa", entry["author"],
+            entry["year"], entry["title"], entry["source"],
+            entry["url"])["reference"]
+        study["sources"].append(entry)
+        agent.save()
+        return {"source": entry, "study": study}
+    if action == "cite":
+        result = study_mod.citation(
+            data.get("style") or "apa", data.get("author") or "",
+            data.get("year") or "", data.get("title") or "",
+            data.get("source") or "", data.get("url") or "",
+            data.get("accessed") or "")
+        study["citations"].append(result)
+        agent.save()
+        return {"citation": result, "study": study}
+    if action == "lesson":
+        return {"lesson": study_mod.lesson_plan(
+            _require(data, "topic", str),
+            int(data.get("minutes") or 60),
+            data.get("level") or "")}
+    if action == "rubric":
+        return {"rubric": study_mod.rubric(data.get("criteria") or [])}
+    if action == "deck":
+        # Prepared in the background: brain-enhanced when a brain
+        # is connected, template otherwise. Poll action=jobs.
+        job = {"id": agent._id(), "status": "preparing",
+               "prompt": _require(data, "prompt", str),
+               "mode": data.get("mode") or study["mode"],
+               "slides": int(data.get("slides") or 8),
+               "created": _dt.datetime.now().isoformat(
+                   timespec="minutes"),
+               "deck": None, "error": ""}
+        study["jobs"].append(job)
+        agent.save()
+        brains = (ctx or {}).get("brains")
+        sources = list(study["sources"])
+
+        def prepare():
+            try:
+                brain_text, cost = None, None
+                if brains and brains.active_brain()[0]:
+                    result = brains.chat(
+                        "You prepare honest study outlines.",
+                        study_deck.brain_prompt(
+                            job["prompt"], job["mode"],
+                            job["slides"]))
+                    brain_text = result["reply"]
+                    cost = result.get("est_cost_usd")
+                job["deck"] = study_deck.build_deck(
+                    job["prompt"], job["mode"], job["slides"],
+                    sources=sources, brain_text=brain_text)
+                job["est_cost_usd"] = cost
+                job["status"] = "ready"
+            except Exception as exc:  # template fallback, labelled
+                try:
+                    job["deck"] = study_deck.build_deck(
+                        job["prompt"], job["mode"], job["slides"],
+                        sources=sources)
+                    job["status"] = "ready"
+                    job["error"] = f"brain unavailable ({exc}); " \
+                                   "template used"
+                except Exception as exc2:
+                    job["status"] = "failed"
+                    job["error"] = str(exc2)
+            agent.save()
+
+        threading.Thread(target=prepare, daemon=True,
+                         name="aanvi-study-deck").start()
+        return {"job": {k: v for k, v in job.items()
+                        if k != "deck"}}
+    if action == "planner":
+        return {"planner": study_mod.planner(study),
+                "meet_link": study.get("meet_link", ""),
+                "study": study}
+    if action == "session":
+        entry = {"id": agent._id(),
+                 "title": _require(data, "title", str),
+                 "when": _require(data, "when", str),
+                 "meet": data.get("meet") or study.get(
+                     "meet_link", "")}
+        study.setdefault("sessions", []).append(entry)
+        agent.add_task(f"Study: {entry['title']}",
+                       due=entry["when"][:10],
+                       remind_at=entry["when"])
+        agent.save()
+        return {"session": entry,
+                "planner": study_mod.planner(study),
+                "google_link": study_mod.google_calendar_link(
+                    entry["title"], entry["when"],
+                    ("Join: " + entry["meet"]) if entry["meet"]
+                    else "")}
+    if action == "meet":
+        link = _require(data, "link", str).strip()
+        if not link.lower().startswith("https://"):
+            raise ValueError("Meet link must start with https://")
+        study["meet_link"] = link
+        agent.save()
+        return {"meet_link": link}
+    if action == "quiz":
+        import datetime as _dt
+        return {"quiz": study_mod.make_quiz(
+            study["flashcards"], int(data.get("count") or 5),
+            seed=_dt.date.today().toordinal())}
+    if action == "sync_reminders":
+        made = 0
+        for entry in study["assignments"]:
+            if entry.get("due"):
+                agent.add_task(f"Assignment: {entry['title']}",
+                               due=entry["due"],
+                               remind_at=entry["due"] + "T09:00")
+                made += 1
+        agent.save()
+        return {"synced": made}
+    if action == "jobs":
+        return {"jobs": [{**{k: v for k, v in job.items()
+                             if k != "deck"},
+                          "deck_title": (job.get("deck") or {})
+                                        .get("title"),
+                          "deck_source": (job.get("deck") or {})
+                                         .get("source"),
+                          "slide_count": len(
+                              (job.get("deck") or {})
+                              .get("slides") or [])}
+                         for job in study["jobs"]]}
+    raise ValueError(f"unknown study action {action!r}")
+
+
 def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
-                llm=None, data_dir=None):
+                llm=None, data_dir=None, background_checks=False):
     """Build (but do not start) the demo server; port 0 picks a free one.
 
     Guests share one agent; each logged-in profile gets its own agent
@@ -374,7 +810,16 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 if data_dir else ":memory:")
     agents = {"guest": agent if agent is not None else Aanvi(guest_db)}
     managers = {}
+    brain_stores = {}
     lock = threading.Lock()
+
+    def brains_for(profile):
+        name = profile["username"] if profile else "guest"
+        if name not in brain_stores:
+            path = (os.path.join(data_dir, "brains-%s.json" % name)
+                    if data_dir else None)
+            brain_stores[name] = BrainStore(path)
+        return brain_stores[name]
 
     def connectors_for(profile):
         name = profile["username"] if profile else "guest"
@@ -473,6 +918,61 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     self.send_header("Content-Length", "0")
                     self.end_headers()
                 return
+            if path == "/api/study/download":
+                import study_deck
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    job_id = int(query.get("id", ["0"])[0])
+                except ValueError:
+                    job_id = 0
+                fmt = query.get("format", ["md"])[0]
+                with lock:
+                    profile = profiles.profile_for_token(
+                        self._token())
+                    agent = agent_for(profile)
+                    job = next((j for j in agent.study["jobs"]
+                                if j["id"] == job_id), None)
+                if fmt != "ics" and (not job or not job.get("deck")):
+                    self._send_json(404, {"error": "deck not ready"})
+                    return
+                deck = (job or {}).get("deck") or {}
+                if fmt == "ics":
+                    import study as study_mod
+                    events = ([{"title": "Assignment: " + a["title"],
+                                "due": a.get("due")}
+                               for a in agent.study["assignments"]]
+                              + agent.study.get("sessions", []))
+                    body, kind = study_mod.ics_bytes(events), \
+                        "text/calendar"
+                    self.send_response(200)
+                    self.send_header("Content-Type", kind)
+                    self.send_header(
+                        "Content-Disposition",
+                        'attachment; filename="aanvi-study.ics"')
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                if fmt == "pptx":
+                    body, kind = study_deck.pptx_bytes(deck), \
+                        "application/vnd.openxmlformats-" \
+                        "officedocument.presentationml.presentation"
+                elif fmt == "docx":
+                    body, kind = study_deck.docx_bytes(deck), \
+                        "application/vnd.openxmlformats-" \
+                        "officedocument.wordprocessingml.document"
+                else:
+                    fmt, body, kind = "md", study_deck.markdown(
+                        deck).encode(), "text/markdown"
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                self.send_header(
+                    "Content-Disposition",
+                    f'attachment; filename="aanvi-study.{fmt}"')
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+                return
             if path == "/":
                 self._send(200, _INDEX, "text/html; charset=utf-8")
             elif path == "/manifest.webmanifest":
@@ -481,6 +981,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             elif path == "/sw.js":
                 self._send(200, SERVICE_WORKER_JS.encode(),
                            "text/javascript; charset=utf-8")
+            elif path in ("/icon-192.png", "/icon-512.png"):
+                size = 192 if "192" in path else 512
+                self._send(200, icon_png(size), "image/png")
             elif path == "/icon.svg":
                 self._send(200, ICON_SVG.encode(), "image/svg+xml")
             elif path == "/health":
@@ -545,7 +1048,8 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                         result = handle_api(agent, path, data, {
                             "profiles": profiles, "llm": llm,
                             "profile": profile, "token": token,
-                            "connectors": connectors_for(profile)})
+                            "connectors": connectors_for(profile),
+                            "brains": brains_for(profile)})
             except KeyError:
                 self._send_json(404, {"error": "not found"})
                 return
@@ -557,7 +1061,24 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
         def log_message(self, *args):
             pass
 
-    return ThreadingHTTPServer((host, port), Handler)
+    server = ThreadingHTTPServer((host, port), Handler)
+    if background_checks:
+        # Aanvi alone, owner not looking: due checks run read-only
+        # while this server is awake. Phone closed / Mac asleep =
+        # checks sleep too; results wait in BROWSER + daily brief.
+        def _watch():
+            import time as _time
+            while True:
+                _time.sleep(30)
+                try:
+                    with lock:
+                        for profile_agent in list(agents.values()):
+                            profile_agent.run_due_checks()
+                except Exception:
+                    pass  # one bad check never kills the watcher
+        threading.Thread(target=_watch, daemon=True,
+                         name="aanvi-background-checks").start()
+    return server
 
 
 if __name__ == "__main__":
@@ -570,7 +1091,8 @@ if __name__ == "__main__":
     host = os.environ.get("AANVI_HOST", "127.0.0.1")
     port = int(os.environ.get("PORT",
                               os.environ.get("AANVI_PORT", "8765")))
-    server = make_server(host=host, port=port, data_dir=data_dir)
+    server = make_server(host=host, port=port, data_dir=data_dir,
+                         background_checks=True)
     print(f"AI Portfolio UI on http://{host}:{port} (Ctrl-C to stop)")
     if host not in ("127.0.0.1", "localhost", "::1"):
         print("Reachable beyond this device: use a profile password "

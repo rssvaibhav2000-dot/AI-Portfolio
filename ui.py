@@ -203,7 +203,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .bubble small{display:block;opacity:.75;font-size:11.5px;margin-bottom:3px;letter-spacing:.4px}
 .interim{opacity:.65;font-style:italic}
 @media(max-width:820px){header,nav,main,footer{padding-left:16px;padding-right:16px}
- .hero{padding:22px}.hero h2{font-size:24px}.orb{width:82px;height:82px}}
+ .hero{padding:16px 18px}.hero h2{font-size:22px}.orb{width:72px;height:72px}
+ nav{flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px}nav button{flex:none}}
 .appcard{display:flex;flex-direction:column;gap:6px}
 .apphead{display:flex;align-items:center;gap:10px}
 .appicon{font-size:26px;line-height:1}
@@ -212,6 +213,17 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .wizard ol{margin:8px 0;padding-left:20px}
 .wizard li{margin:6px 0}
 @media(prefers-reduced-motion:reduce){.orb{animation:none!important}}
+/* talk-first home + browser */
+.talk-hero{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
+.talk-hero .orb{width:92px;height:92px}
+.big-talk{font-size:19px;padding:16px 28px;border-radius:999px;font-weight:800}
+.browser-frame{width:100%;height:62vh;min-height:380px;border:1px solid var(--line);
+ border-radius:18px;background:#fff}
+.browser-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.browser-bar input{flex:1;min-width:200px}
+.brief-lines li{margin:5px 0}
+.install-steps{margin:8px 0;padding-left:20px}
+.install-steps li{margin:5px 0}
 
 </style>
 </head>
@@ -247,13 +259,15 @@ your approval — Aanvi never does it on her own.</p></details></footer>
 <script>
 const MODULES = [
  {id:"today", name:"TODAY", tag:"your day at a glance",
-  blurb:"What needs you today: tasks due, things waiting for your OK, and the memories you pinned. Add a task in plain words — \u201cbook dentist tomorrow\u201d works."},
+  blurb:"Tap Talk and just speak — reminders, memories, lists, browser, your daily brief. Everything else is one tap below."},
  {id:"aanvi", name:"AANVI", tag:"your assistant",
   blurb:"Just ask in plain words. Try: remember …, recall …, add task …, add Oat Milk to Groceries."},
+ {id:"browser", name:"BROWSER", tag:"the web, inside Aanvi",
+  blurb:"Open sites and search without leaving Aanvi — or just say \u201copen youtube.com\u201d / \u201csearch web for trains\u201d while talking. She can also watch a public page for you in the background and tell you when something appears. Read-only: she never logs in, buys, books or sends anything alone."},
  {id:"glance", name:"GLANCE", tag:"your memory",
   blurb:"Save what matters and find it later in your own words — no need to remember exactly how you said it. You choose what stays visible."},
  {id:"near", name:"NEAR", tag:"share with someone close",
-  blurb:"A shared space for two people. Nothing is shared until the other person says yes."},
+  blurb:"Long-distance, together: plan dates in both cities, watch films, play and create games, answer the daily prompt. Nothing is shared until the other person says yes."},
  {id:"fintrace", name:"FINTRACE", tag:"check your money",
   blurb:"Upload a bank statement or a list of payments. We point out entries that look odd — the same payment twice, very large amounts, weekend entries — so you can check them yourself."},
  {id:"worldlens", name:"WORLDLENS", tag:"understand foreign words",
@@ -264,6 +278,10 @@ const MODULES = [
   blurb:"One clear card with only what matters right now. Nothing else competing for attention."},
  {id:"apps", name:"APPS", tag:"connect your other apps",
   blurb:"Tap Connect, sign in with that app, done. Aanvi can then read a little of it for you — recent mail, what is coming up, your files. Nothing is sent, posted or deleted, and Disconnect removes your key from this device."},
+ {id:"study", name:"STUDY", tag:"student · research · professor",
+  blurb:"Assignments broken into steps, flashcards that come back when you need them, citations formatted honestly, presentations and docs prepared in the background. She helps you learn — she never writes work to submit as your own or invents a source."},
+ {id:"grow", name:"GROW", tag:"she grows with you",
+  blurb:"Missing a feature? Ask for it. Aanvi drafts a proposal, sandbox-tests it without touching your data, and installs nothing until you review and approve. Installed skills are safe recipes, never code she wrote and runs alone."},
  {id:"profile", name:"PROFILE", tag:"your account",
   blurb:"Make it yours: your own private space, smarter answers if you want them, and take everything with you to another device."},
 ];
@@ -372,8 +390,28 @@ document.addEventListener("keydown", e => {
 
 /* ---------- TODAY ---------- */
 $("#body-today").innerHTML = `
-<div class="card" style="margin-bottom:16px"><h3 id="greeting">Hello.</h3>
- <p class="muted small" id="greetingSub">Aanvi learns how you like things — a little more every day. You can see or erase what she has learned in PROFILE.</p></div>
+<div class="card" style="margin-bottom:16px"><div class="talk-hero">
+ <div class="orb" id="homeOrb" aria-hidden="true"></div>
+ <div style="flex:1;min-width:240px"><h3 id="greeting" style="font-size:21px">Hello.</h3>
+ <p class="muted small" id="greetingSub">One tap, then talk. Reminders, memories, lists, the browser, your brief — she does it while you speak. Nothing important happens without your OK.</p>
+ <div class="row"><button class="primary big-talk" id="homeTalk">🎙 Talk to Aanvi</button>
+ <button id="homeBrief">☀ Daily brief</button>
+ <button id="homeBrowser">🌐 Browser</button>
+ <button id="installBtn" hidden>📲 Install Aanvi on this phone</button></div>
+ <p class="muted small" id="installNote"></p></div></div></div>
+<div class="grid" style="margin-bottom:16px">
+ <div class="card"><h3>☀ Daily brief <span>your whole day, in plain words</span></h3>
+  <div class="out" id="briefOut"></div>
+  <div class="row"><button class="primary" id="briefGo">Read my brief</button>
+  <button id="briefSpeak">🔊 Say it aloud</button></div></div>
+ <div class="card"><h3>⏰ Reminders <span>she nudges you here</span></h3>
+  <div class="out" id="remOut"></div>
+  <div class="row"><input id="remText" aria-label="Reminder" placeholder="call mum">
+  <input type="datetime-local" id="remWhen" aria-label="When" style="max-width:220px">
+  <button class="primary" id="remAdd">Remind me</button></div>
+  <div class="row"><button id="notifyBtn">🔔 Allow phone notifications</button>
+  <span class="muted small">Or just say: “remind me to call mum tomorrow at 5pm”.</span></div></div>
+</div>
 <div class="grid">
  <div class="card"><h3>Add something</h3>
   <div class="row" style="margin-top:0"><input id="tAdd" aria-label="New task" placeholder="book dentist tomorrow">
@@ -418,6 +456,95 @@ async function refreshToday(){
   const r = await api("/api/today", {});
   renderToday(r.today); renderState(r.state);
 }
+function renderReminders(items){
+  const el = $("#remOut"); if(!el) return;
+  el.innerHTML = items && items.length ? "<ul class='clean'>" + items.map(r =>
+    `<li class="taskrow"><span class="grow">${r.due_now ? "🔔 " : "⏰ "}${esc(r.text)}
+     <span class="muted small">${esc(r.when.replace("T"," "))}${r.due_now ? " · now" : ""}</span></span>
+     <button class="mini" data-rem-snooze="${r.id}">Snooze 10m</button>
+     <button class="mini" data-rem-done="${r.id}">Done</button></li>`).join("") + "</ul>"
+    : "No reminders yet — add one, or talk to Aanvi.";
+  document.querySelectorAll("[data-rem-snooze]").forEach(b => b.onclick = async () => {
+    renderState((await api("/api/reminders", {action:"snooze", id:Number(b.dataset.remSnooze), minutes:10})).state); });
+  document.querySelectorAll("[data-rem-done]").forEach(b => b.onclick = async () => {
+    renderState((await api("/api/reminders", {action:"done", id:Number(b.dataset.remDone)})).state); });
+}
+let lastBrief = "";
+async function loadBrief(speakIt){
+  try{
+    const r = await api("/api/brief", {});
+    lastBrief = r.brief.text;
+    $("#briefOut").innerHTML = "<ul class='clean brief-lines'>" +
+      r.brief.lines.map(l => "<li>" + esc(l) + "</li>").join("") + "</ul>";
+    if(r.state) renderState(r.state);
+    if(speakIt){
+      const was = $("#aSpeak").checked; $("#aSpeak").checked = true;
+      speak(lastBrief); $("#aSpeak").checked = was;
+    }
+  }catch(e){ fail($("#briefOut"), e); }
+}
+$("#briefGo").onclick = () => loadBrief(false);
+$("#briefSpeak").onclick = () => loadBrief(true);
+$("#homeBrief").onclick = () => loadBrief(true);
+$("#homeBrowser").onclick = () => select("browser");
+$("#homeTalk").onclick = () => { select("aanvi"); $("#liveStart").click(); };
+$("#remAdd").onclick = async () => {
+  if(!$("#remText").value.trim()) return;
+  const r = await api("/api/reminders", {action:"add", text:$("#remText").value,
+    remind_at: $("#remWhen").value || undefined});
+  $("#remText").value = ""; renderState(r.state);
+};
+/* due-reminder nudges while the app is open (phone truth: a closed
+   app cannot wake itself — see docs/HOME-SCREEN-AND-BROWSER.md) */
+const notifiedReminders = new Set();
+function checkReminderNudges(items){
+  (items || []).filter(r => r.due_now).forEach(r => {
+    const key = r.id + "@" + r.when;
+    if(notifiedReminders.has(key)) return;
+    notifiedReminders.add(key);
+    if("Notification" in window && Notification.permission === "granted")
+      new Notification("Aanvi reminder", {body: r.text});
+  });
+}
+$("#notifyBtn").onclick = async () => {
+  if(!("Notification" in window)){
+    $("#notifyBtn").textContent = "Notifications not available in this browser";
+    return;
+  }
+  const permission = await Notification.requestPermission();
+  $("#notifyBtn").textContent = permission === "granted"
+    ? "🔔 Notifications on (while Aanvi is open)"
+    : "Notifications off — reminders still show here";
+};
+setInterval(() => { if(!document.hidden) refreshToday().catch(() => {}); }, 60000);
+/* one-click install where the platform allows it */
+let installPrompt = null;
+window.addEventListener("beforeinstallprompt", e => {
+  e.preventDefault(); installPrompt = e;
+  $("#installBtn").hidden = false;
+  $("#installNote").textContent = "One tap installs Aanvi like an app — no terminal, no code.";
+});
+$("#installBtn").onclick = async () => {
+  if(!installPrompt) return;
+  installPrompt.prompt();
+  const choice = await installPrompt.userChoice;
+  if(choice.outcome === "accepted"){
+    $("#installBtn").hidden = true;
+    $("#installNote").textContent = "Installed. Aanvi now lives on your home screen — tap her icon and talk.";
+  }
+  installPrompt = null;
+};
+(function installNote(){
+  const standalone = matchMedia("(display-mode: standalone)").matches
+    || navigator.standalone;
+  const note = $("#installNote"); if(!note) return;
+  if(standalone) note.textContent = "You are in the installed app. Tap Talk and speak.";
+  else if(/iphone|ipad/i.test(navigator.userAgent))
+    note.innerHTML = "iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>. Apple allows no one-tap install button — that is the whole install, no code.";
+  else if(location.protocol !== "https:" && !/^(localhost|127\.)/.test(location.hostname))
+    note.innerHTML = "For one-tap install, open Aanvi over <b>HTTPS</b> (the free deploy button in PROFILE) — browsers refuse installs from plain local addresses. A home-screen shortcut still works from the browser menu.";
+  else note.textContent = "Browser menu → Install app puts Aanvi on your home screen. No terminal, no code.";
+})();
 $("#tAddGo").onclick = async () => { if(!$("#tAdd").value.trim()) return;
   const r = await api("/api/tasks", {action:"add", text:$("#tAdd").value,
     due:$("#tDue").value || undefined, priority:$("#tPriority").value});
@@ -434,6 +561,9 @@ async function runSearch(){
     if(r.tasks.length) parts.push("<b>Tasks</b><ul class='clean'>" + r.tasks.map(taskLi).join("") + "</ul>");
     if(r.list_items.length) parts.push("<b>Lists</b><ul class='clean'>" + r.list_items.map(i => "<li>" + esc(i.list) + ": " + esc(i.text) + "</li>").join("") + "</ul>");
     if(r.near.length) parts.push("<b>Shared</b><ul class='clean'>" + r.near.map(i => "<li>" + esc(i.text) + "</li>").join("") + "</ul>");
+    if((r.ledger||[]).length) parts.push("<b>Waiting for your OK</b><ul class='clean'>" + r.ledger.map(e => "<li>" + esc(e.action) + " — " + esc(e.status) + "</li>").join("") + "</ul>");
+    if(Object.keys(r.glossary||{}).length) parts.push("<b>Your words</b><ul class='clean'>" + Object.entries(r.glossary).map(([k,v]) => "<li>" + esc(k) + " — " + esc(v) + "</li>").join("") + "</ul>");
+    if((r.checks||[]).length) parts.push("<b>Background checks</b><ul class='clean'>" + r.checks.map(c => "<li>" + esc(c.url) + "</li>").join("") + "</ul>");
     show($("#tSearchOut"), parts.join("") || "Nothing found for that yet.");
   }catch(e){ fail($("#tSearchOut"), e); }
 }
@@ -507,7 +637,11 @@ $("#body-aanvi").innerHTML = `
    <li><b>add Milk to Groceries</b> · <b>lists</b></li>
    <li><b>request pay rent 500</b> — waits for your OK, then <b>approve 1</b> or <b>reject 1</b></li>
    <li><b>translate Bahnhof Ausgang</b></li>
-   <li><b>today</b> — your day · <b>search …</b> — find anything</li>
+   <li><b>today</b> — your day · <b>daily brief</b> — say it aloud</li>
+   <li><b>remind me to … tomorrow at 5pm</b> · <b>reminders</b> · <b>snooze 3</b></li>
+   <li><b>open youtube.com</b> · <b>search web for …</b> — browser tab</li>
+   <li><b>watch example.com every 60 minutes for tickets</b> — background check, read-only</li>
+   <li><b>search …</b> — find anything of yours</li>
    <li>Checking a price someone quoted? Add <b>negotiate</b> and paste their words.</li>
   </ul></details></div>
  <div class="card"><h3>Your day <span>tasks, lists, and things waiting for your OK</span></h3><div id="aState" class="out"></div></div>
@@ -517,6 +651,7 @@ async function aanviRun(text){
   try{
     const r = await api("/api/aanvi", {text});
     show(out, humanResult(r.result));
+    if(r.result.browser) openBrowser(r.result.browser.url);
     if(r.state) renderState(r.state);
     netStatus();
     if(typeof speak === "function") speak(
@@ -564,6 +699,12 @@ function humanResult(r){
   if(r.task) return (r.reply ? esc(r.reply) : (r.task.done ? "Done: " : "Added: ") + esc(r.task.text) +
     (r.task.due ? " · due " + esc(r.task.due) : ""));
   if(r.deleted) return "Deleted: " + esc(r.deleted);
+  if(r.brief) return "<ul class='clean'>" + r.brief.lines.map(l => "<li>" + esc(l) + "</li>").join("") + "</ul>";
+  if(r.browser) return "Opening <b>" + esc(r.browser.label) + "</b> in BROWSER.";
+  if(r.proposal) return esc(r.reply || "Proposal drafted — review in GROW.");
+  if(r.check) return esc(r.reply || ("Watching " + r.check.url));
+  if(r.checks) return esc(r.reply || (r.checks.length + " background check(s) — see BROWSER."));
+  if(r.reminders) return esc(r.reply || "No reminders.");
   if(r.memories || r.list_items) return "Found it — see TODAY search for details.";
   if(r.reply) return esc(r.reply);
   return "Done.";
@@ -580,6 +721,11 @@ function renderState(s){
     "<h3 style='margin-top:14px'>Lists</h3>" + li(Object.entries(s.lists), listLi) +
     "<h3 style='margin-top:14px'>Waiting for your OK</h3>" + li(s.ledger, ledgerLi);
   if(s.today) renderToday(s.today);
+  if(s.reminders){ renderReminders(s.reminders); checkReminderNudges(s.reminders); }
+  if(s.checks && typeof renderChecks === "function") renderChecks(s.checks);
+  if((s.proposals || s.skills) && typeof renderGrow === "function" && $("#growProposals"))
+    renderGrow({proposals:s.proposals || [], skills:s.skills || [],
+                suggestions: window.__growSuggestions || []});
 }
 $("#aGo").onclick = () => aanviRun($("#aCmd").value);
 $("#aCmd").addEventListener("keydown", e => { if(e.key === "Enter") aanviRun(e.target.value); });
@@ -636,8 +782,10 @@ $("#aMic").onclick = () => {
 $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
   show(out, "Thinking…");
   const r = await api("/api/llm", {action:"ask", text:$("#aCmd").value});
-  show(out, esc(r.reply) + `<br><span class="muted small">${r.available
-    ? "Answered with your smart helper" : "Answered from what Aanvi remembers"} · used ${r.memories_used} ${r.memories_used === 1 ? "memory" : "memories"}</span>`);
+  show(out, esc(r.reply) + `<br><span class="muted small">${r.source === "brain"
+    ? "Answered by " + esc(r.brain) + " (" + esc(r.model) + ") behind Aanvi · est. $" + r.est_cost_usd
+    : r.available ? "Answered with your smart helper"
+    : "Answered from what Aanvi remembers" + (r.detail ? " · " + esc(r.detail) : "")} · used ${r.memories_used} ${r.memories_used === 1 ? "memory" : "memories"}</span>`);
   speak(r.reply, r.voice);
 }catch(e){ fail(out, e); } };
 
@@ -690,6 +838,7 @@ async function liveTurn(text){
   try{
     const r = await api("/api/aanvi", {text});
     if(r.state) renderState(r.state);
+    if(r.result.browser) openBrowser(r.result.browser.url);
     reply = r.result.reply
       || (r.result.results || []).map(m => m.text).join(". ")
       || (r.result.stored ? "Saved. I'll remember that."
@@ -760,6 +909,143 @@ $("#liveStart").onclick = () => {
   startListening();
 };
 $("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep everything safe here.");
+
+/* ---------- BROWSER: the web inside Aanvi + background checks ---------- */
+$("#body-browser").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>Browser <span>type a site, or just talk: “open …”, “search web for …”</span></h3>
+ <div class="browser-bar">
+  <button id="brBack" aria-label="Back">←</button>
+  <button id="brFwd" aria-label="Forward">→</button>
+  <button id="brReload" aria-label="Reload">↻</button>
+  <input id="brUrl" aria-label="Site or search" placeholder="youtube.com  ·  or type words to search">
+  <button class="primary" id="brGo">Open</button>
+  <button id="brExternal" title="Open in your normal browser">Open outside ↗</button>
+  <button id="brBookmark">★ Save</button>
+  <button id="brRemember" title="Save this page into Aanvi memory">Remember page</button>
+ </div>
+ <div class="chips" id="brChips"></div>
+ <p class="muted small" id="brNote">Some sites (banks, many logins) refuse to open inside another app — that is their security, not a bug. Use <b>Open outside</b> for those. Aanvi never sees your passwords here.</p>
+ <iframe class="browser-frame" id="brFrame" title="Browser"
+   sandbox="allow-scripts allow-forms allow-popups"
+   referrerpolicy="no-referrer"
+   srcdoc="<body style='font-family:sans-serif;padding:28px;color:#223'><h2>Your browser, inside Aanvi</h2><p>Type a site above, tap a saved page, or go back to Talk and say <b>open youtube.com</b>.</p></body>"></iframe>
+</div>
+<div class="grid">
+ <div class="card"><h3>👀 Background checks <span>Aanvi watches alone, you just hear results</span></h3>
+  <p class="muted small">She re-reads a <b>public</b> page on a schedule while her server is awake — even when you are not looking — and remembers what she finds. Read-only rails: no login, no cookies, no forms, no CAPTCHA tricks, no buying/booking/sending. If something appears, it lands in your daily brief and waits for your OK.</p>
+  <label>Page to watch</label><input id="ckUrl" placeholder="example.com/tickets">
+  <label>Tell me when this appears (optional — blank = any change)</label><input id="ckKeyword" placeholder="tickets">
+  <label>Check every</label>
+  <select id="ckEvery"><option value="15">15 minutes</option>
+  <option value="60" selected>1 hour</option><option value="360">6 hours</option>
+  <option value="1440">1 day</option></select>
+  <div class="row"><button class="primary" id="ckAdd">Start watching</button></div>
+  <div class="out" id="ckOut" style="margin-top:10px"></div></div>
+ <div class="card"><h3>Watching now</h3><div class="out" id="ckList"></div>
+  <p class="muted small">Honest limits: pages that need JavaScript or a login may read as empty — she says so instead of guessing. Checks run where Aanvi's server runs: Mac asleep or phone app closed means checks sleep too, then catch up. A free cloud host keeps her awake (PROFILE).</p></div>
+</div>`;
+const brHistory = {stack: [], index: -1};
+function normalizeBrowserUrl(text){
+  text = String(text || "").trim();
+  if(!text) return null;
+  if(/^(javascript|data|file|blob):/i.test(text)) return null;
+  if(/^https?:\/\//i.test(text)) return text;
+  if(/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(text)) return "https://" + text;
+  return "https://duckduckgo.com/?q=" + encodeURIComponent(text);
+}
+function loadBrowser(url, push=true){
+  const frame = $("#brFrame"); if(!frame || !url) return;
+  frame.removeAttribute("srcdoc");
+  frame.src = url;
+  $("#brUrl").value = url;
+  if(push){
+    brHistory.stack = brHistory.stack.slice(0, brHistory.index + 1);
+    brHistory.stack.push(url); brHistory.index++;
+    const recent = JSON.parse(localStorage.getItem("aanvi-browser-recent") || "[]");
+    localStorage.setItem("aanvi-browser-recent",
+      JSON.stringify([url, ...recent.filter(u => u !== url)].slice(0, 8)));
+    renderBrowserChips();
+  }
+  $("#brBack").disabled = brHistory.index <= 0;
+  $("#brFwd").disabled = brHistory.index >= brHistory.stack.length - 1;
+}
+function openBrowser(url){
+  select("browser");
+  const clean = normalizeBrowserUrl(url);
+  if(clean) loadBrowser(clean);
+}
+function renderBrowserChips(){
+  const saved = JSON.parse(localStorage.getItem("aanvi-browser-saved") || "[]");
+  const recent = JSON.parse(localStorage.getItem("aanvi-browser-recent") || "[]");
+  const chip = u => `<button class="chip" data-br-open="${esc(u)}">${esc(u.replace(/^https?:\/\/(www\.)?/, "").slice(0, 42))}</button>`;
+  $("#brChips").innerHTML =
+    (saved.length ? "<span class='muted small'>★</span>" + saved.map(chip).join("") : "") +
+    (recent.length ? "<span class='muted small'>recent</span>" + recent.slice(0, 5).map(chip).join("") : "");
+  document.querySelectorAll("[data-br-open]").forEach(b =>
+    b.onclick = () => loadBrowser(b.dataset.brOpen));
+}
+$("#brGo").onclick = () => {
+  const url = normalizeBrowserUrl($("#brUrl").value);
+  if(url) loadBrowser(url);
+  else $("#brNote").textContent = "That address can't open here — try a site like youtube.com, or words to search.";
+};
+$("#brUrl").addEventListener("keydown", e => { if(e.key === "Enter") $("#brGo").click(); });
+$("#brBack").onclick = () => { if(brHistory.index > 0) loadBrowser(brHistory.stack[--brHistory.index], false); };
+$("#brFwd").onclick = () => { if(brHistory.index < brHistory.stack.length - 1) loadBrowser(brHistory.stack[++brHistory.index], false); };
+$("#brReload").onclick = () => { const f = $("#brFrame"); if(f.src) f.src = f.src; };
+$("#brExternal").onclick = () => {
+  const url = normalizeBrowserUrl($("#brUrl").value) || brHistory.stack[brHistory.index];
+  if(url) window.open(url, "_blank", "noopener");
+};
+$("#brBookmark").onclick = () => {
+  const url = brHistory.stack[brHistory.index] || normalizeBrowserUrl($("#brUrl").value);
+  if(!url) return;
+  const saved = JSON.parse(localStorage.getItem("aanvi-browser-saved") || "[]");
+  localStorage.setItem("aanvi-browser-saved",
+    JSON.stringify([url, ...saved.filter(u => u !== url)].slice(0, 20)));
+  renderBrowserChips();
+  $("#brNote").textContent = "Saved ★ — it stays on this device.";
+};
+$("#brRemember").onclick = async () => {
+  const url = brHistory.stack[brHistory.index] || normalizeBrowserUrl($("#brUrl").value);
+  if(!url) return;
+  await api("/api/glance", {action:"capture", text:"Page: " + url, source:"browser", tags:"browser"});
+  $("#brNote").textContent = "Remembered. Ask Aanvi to recall it anytime.";
+};
+renderBrowserChips();
+function renderChecks(checks){
+  const el = $("#ckList"); if(!el) return;
+  el.innerHTML = checks && checks.length ? "<ul class='clean'>" + checks.map(c =>
+    `<li><b>${esc(c.url)}</b>${c.keyword ? " · watching for “" + esc(c.keyword) + "”" : " · any change"}
+     <br><span class="muted small">every ${c.interval_minutes} min · ${c.active ? "watching" : "paused"}
+     ${c.last_run ? " · last " + esc(c.last_run.replace("T"," ")) : " · not run yet"}
+     ${c.next_run && c.active ? " · next " + esc(c.next_run.replace("T"," ")) : ""}</span>
+     ${c.last_note ? "<br>" + esc(c.last_note) : ""}
+     <div class="row"><button class="mini" data-ck-run="${c.id}">Check now</button>
+     <button class="mini" data-ck-toggle="${c.id}" data-active="${c.active ? 1 : 0}">${c.active ? "Pause" : "Resume"}</button>
+     <button class="mini" data-ck-delete="${c.id}">Stop</button></div></li>`).join("") + "</ul>"
+    : "Nothing being watched yet. Add a page on the left — or say “watch example.com every 60 minutes for tickets”.";
+  document.querySelectorAll("[data-ck-run]").forEach(b => b.onclick = async () => {
+    show($("#ckOut"), "Aanvi is looking…");
+    try{ const r = await api("/api/checks", {action:"run", id:Number(b.dataset.ckRun)});
+      show($("#ckOut"), esc(r.check.last_note || "Done.")); renderState(r.state);
+    }catch(e){ fail($("#ckOut"), e); } });
+  document.querySelectorAll("[data-ck-toggle]").forEach(b => b.onclick = async () => {
+    renderState((await api("/api/checks", {action: b.dataset.active === "1" ? "pause" : "resume",
+      id:Number(b.dataset.ckToggle)})).state); });
+  document.querySelectorAll("[data-ck-delete]").forEach(b => b.onclick = async () => {
+    if(!confirm("Stop watching this page?")) return;
+    renderState((await api("/api/checks", {action:"delete", id:Number(b.dataset.ckDelete)})).state); });
+}
+$("#ckAdd").onclick = async () => {
+  try{
+    const r = await api("/api/checks", {action:"add", url:$("#ckUrl").value,
+      keyword:$("#ckKeyword").value, interval_minutes:Number($("#ckEvery").value)});
+    show($("#ckOut"), "Watching <b>" + esc(r.check.url) + "</b> every " +
+      r.check.interval_minutes + " minutes. First look runs in the background; tap Check now for an instant one.");
+    renderState(r.state);
+  }catch(e){ fail($("#ckOut"), e); }
+};
 
 /* ---------- GLANCE ---------- */
 $("#body-glance").innerHTML = `
@@ -838,31 +1124,232 @@ $("#gImportFile").onchange = async e => { const f = e.target.files[0]; if(!f) re
   loadMemories();
 }catch(err){ fail(gOut(), err); } };
 
-/* ---------- NEAR ---------- */
+/* ---------- NEAR: long-distance, together ---------- */
 $("#body-near").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>💞 Near, from far <span>dates, films, games and a daily prompt — consent first, always</span></h3>
+ <div class="row" style="margin-top:0"><input id="nPerson" aria-label="Person" value="Partner" style="max-width:220px">
+ <label class="switch"><input type="checkbox" id="nConsent"><span class="track"></span> they said yes to sharing</label></div>
+ <p class="muted small">Nothing is shared until they say yes — try planning before that and Aanvi refuses. Two phones see the same NEAR when they use the same Aanvi address/profile, or move the data file (PROFILE). No location, no surveillance, ever.</p>
+ <div class="out" id="nMsg" role="status" aria-live="polite"></div></div>
 <div class="grid">
+ <div class="card"><h3>🗓 Plan a date <span>both cities, one time</span></h3>
+  <label>Mood</label><select id="dMood"><option>cozy</option><option>fun</option>
+  <option>romantic</option><option>free</option></select>
+  <div class="row"><button id="dIdea">Give us an idea</button></div>
+  <div class="out" id="dIdeaOut"></div>
+  <label>Date title</label><input id="dTitle" placeholder="Cook the same pasta together">
+  <label>When (your time)</label><input type="datetime-local" id="dWhen">
+  <div class="row"><input id="dCityA" aria-label="Your city" placeholder="Your city (Berlin)">
+  <input id="dCityB" aria-label="Their city" placeholder="Their city (Kathmandu)">
+  <input id="dOffset" aria-label="Hours ahead of you" type="number" step="0.25" placeholder="hrs ahead" style="max-width:110px"></div>
+  <div class="row"><button class="primary" id="dPlan">Plan our date</button></div>
+  <h3 style="margin-top:14px">Coming up together</h3><div class="out" id="dList"></div></div>
+ <div class="card"><h3>🎬 Watch together <span>queue, vote, press play together</span></h3>
+  <label>Film</label><input id="mTitle" placeholder="Film you both want">
+  <label>Watch link (optional, your own account)</label><input id="mLink" placeholder="https://…">
+  <div class="row"><button class="primary" id="mAdd">Add to our queue</button>
+  <button id="mPick">Pick tonight's film</button></div>
+  <div class="out" id="mOut"></div>
+  <h3 style="margin-top:14px">Our queue</h3><div class="out" id="mList"></div>
+  <p class="muted small">Sync trick that always works: open the film on both sides, count down together on call, press play on zero. Streaming sites may refuse the in-app browser — use Open outside with your own login. Aanvi never shares accounts or passwords.</p></div>
+ <div class="card"><h3>💬 Daily prompt <span>one question, both answer</span></h3>
+  <div class="out" id="pPrompt"></div>
+  <label>Your answer</label><input id="pAnswer" placeholder="Honestly…">
+  <div class="row"><button class="primary" id="pSave">Share my answer</button></div>
+  <div class="out" id="pList" style="margin-top:10px"></div></div>
+ <div class="card"><h3>🎮 Play together <span>and create your own</span></h3>
+  <div class="out" id="wyrOut"></div>
+  <div class="row"><button id="wyrNext">Would you rather… next</button></div>
+  <h3 style="margin-top:14px">Word chain</h3>
+  <p class="muted small">Take turns: each word starts with the last letter of the one before. Pass the phone or play on call.</p>
+  <div class="row"><input id="wcWord" aria-label="Word chain word" placeholder="start: love">
+  <button id="wcGo">Play word</button></div>
+  <div class="out" id="wcOut"></div>
+  <h3 style="margin-top:14px">Create your game</h3>
+  <label>Game name</label><input id="gName" placeholder="How well do you know me?">
+  <label>Questions — one per line: question = answer</label>
+  <textarea id="gQuestions" placeholder="My comfort food? = Momos&#10;City I want us to visit? = Pokhara"></textarea>
+  <div class="row"><button class="primary" id="gCreate">Create our game</button></div>
+  <div class="out" id="gList" style="margin-top:10px"></div>
+  <div class="out" id="gPlay" style="margin-top:10px"></div></div>
  <div class="card"><h3>Share something</h3>
-  <label>Person</label><input id="nPerson" value="Partner">
   <label>Kind</label><select id="nKind"><option>note</option><option>photo</option><option>plan</option><option>voice note</option></select>
   <label>Text</label><input id="nText" value="Sunset at Tempelhofer Feld, Saturday 19:40">
-  <div class="row"><label class="switch"><input type="checkbox" id="nConsent"><span class="track"></span> they said yes to sharing</label></div>
-  <div class="row"><button class="primary" id="nShare">Share</button></div>
-  <p class="muted small">Try sharing before they say yes — Aanvi will refuse. That refusal protects both of you.</p></div>
+  <div class="row"><button class="primary" id="nShare">Share</button></div></div>
  <div class="card"><h3>Shared together</h3><div class="out" id="nOut"></div></div>
 </div>`;
-async function nearTimeline(){
-  const r = await api("/api/near", {action:"timeline"});
-  show($("#nOut"), r.items.length ? "<ul class='clean'>" + r.items.map(i =>
+let nearState = null, wyrSeed = 0, ideaSeed = 0;
+const nPerson = () => $("#nPerson").value.trim() || "Partner";
+function nearMsg(html){ show($("#nMsg"), html); }
+function renderNear(near){
+  if(!near) return; nearState = near;
+  const consent = near.consent[nPerson()];
+  $("#nConsent").checked = !!consent;
+  $("#pPrompt").innerHTML = "<b>" + esc(near.prompt_today) + "</b>";
+  $("#dList").innerHTML = near.dates.length ? "<ul class='clean'>" + near.dates.map(d =>
+    `<li>💞 <b>${esc(d.title)}</b><br><span class="muted small">${esc(d.city_a || "You")} ${esc(d.when.replace("T"," "))}` +
+    (d.city_b ? ` · ${esc(d.city_b)} ${esc(d.when_other.replace("T"," "))}` : "") +
+    (d.in_hours >= 0 ? ` · in ${d.in_hours}h` : " · passed") +
+    (d.idea ? "<br>" + esc(d.idea) : "") + "</span></li>").join("") + "</ul>"
+    : "No date planned yet — pick an idea above.";
+  $("#mList").innerHTML = near.movies.length ? "<ul class='clean'>" + near.movies.map(m =>
+    `<li class="taskrow"><span class="grow ${m.watched ? "done" : ""}">🎬 ${esc(m.title)}
+     <span class="muted small">· ${m.votes} vote${m.votes === 1 ? "" : "s"}${m.watched ? " · watched" : ""}</span></span>
+     ${m.link ? `<button class="mini" data-movie-open="${esc(m.link)}">Watch</button>` : ""}
+     <button class="mini" data-movie-vote="${m.id}">Vote</button>
+     <button class="mini" data-movie-watched="${m.id}">Watched</button></li>`).join("") + "</ul>"
+    : "Queue is empty — add a film you both want.";
+  $("#pList").innerHTML = near.prompt_answers.length ? "<ul class='clean'>" +
+    near.prompt_answers.slice(-6).reverse().map(a =>
+      `<li><span class="muted small">${esc(a.date)} · ${esc(a.person)}</span><br>${esc(a.answer)}</li>`).join("") + "</ul>"
+    : "No answers yet. Yours could be first.";
+  $("#gList").innerHTML = near.games.length ? "<ul class='clean'>" + near.games.map(g =>
+    `<li class="taskrow"><span class="grow">🎮 <b>${esc(g.name)}</b>
+     <span class="muted small">· ${g.questions.length} questions · played ${g.plays}` +
+     (g.best_score !== null && g.best_score !== undefined ? ` · best ${g.best_score}/${g.questions.length}` : "") +
+     `</span></span><button class="mini" data-game-play="${g.id}">Play</button></li>`).join("") + "</ul>"
+    : "No games yet — create one only you two could answer.";
+  $("#nOut").innerHTML = near.items.length ? "<ul class='clean'>" + near.items.map(i =>
     `<li class="taskrow"><span class="grow"><span class="tag info">${esc(i.kind)}</span> ${esc(i.text)} <span class="muted small">· with ${esc(i.person)}</span></span>
      <button class="mini" data-act="near-delete" data-id="${i.id}" title="Remove" aria-label="Remove shared note ${esc(i.text)}">✕</button></li>`).join("") + "</ul>"
-    : "Nothing shared yet.");
+    : "Nothing shared yet.";
+  document.querySelectorAll("[data-movie-vote]").forEach(b => b.onclick = async () =>
+    renderNear((await api("/api/near", {action:"movie_vote", id:Number(b.dataset.movieVote)})).near));
+  document.querySelectorAll("[data-movie-watched]").forEach(b => b.onclick = async () =>
+    renderNear((await api("/api/near", {action:"movie_watched", id:Number(b.dataset.movieWatched)})).near));
+  document.querySelectorAll("[data-movie-open]").forEach(b => b.onclick = () => openBrowser(b.dataset.movieOpen));
+  document.querySelectorAll("[data-game-play]").forEach(b => b.onclick = () =>
+    playGame(near.games.find(g => g.id === Number(b.dataset.gamePlay))));
 }
-$("#nConsent").onchange = async e => { await api("/api/near", {action:"consent", person:$("#nPerson").value, ok:e.target.checked}); };
-$("#nShare").onclick = async () => { try{
-  const r = await api("/api/near", {action:"share", person:$("#nPerson").value, kind:$("#nKind").value, text:$("#nText").value});
-  if(!r.shared) show($("#nOut"), `<span class="tag bad">not shared</span> ${esc($("#nPerson").value)} needs to say yes first.`);
-  else await nearTimeline();
-}catch(e){ fail($("#nOut"), e); } };
+async function nearTimeline(){
+  const r = await api("/api/near", {action:"state"});
+  renderNear(r.near);
+  if(r.wyr) $("#wyrOut").innerHTML = "Would you rather: <b>" + esc(r.wyr[0]) +
+    "</b> — or <b>" + esc(r.wyr[1]) + "</b>?";
+  if(r.idea && !$("#dIdeaOut").textContent) $("#dIdeaOut").textContent = r.idea;
+}
+async function nearDo(body, okHtml){
+  try{
+    const r = await api("/api/near", body);
+    if(r.shared === false)
+      nearMsg(`<span class="tag bad">not shared</span> ${esc(nPerson())} needs to say yes first — flip the consent switch together.`);
+    else if(okHtml) nearMsg(okHtml);
+    if(r.near) renderNear(r.near);
+    return r;
+  }catch(e){ nearMsg('<span class="err">' + esc(e.message) + "</span>"); }
+}
+$("#nConsent").onchange = async e => {
+  await api("/api/near", {action:"consent", person:nPerson(), ok:e.target.checked});
+  nearMsg(e.target.checked ? "Consent on. Everything below is yours together."
+                           : "Consent off. Sharing is paused.");
+  nearTimeline();
+};
+$("#nShare").onclick = () => nearDo({action:"share", person:nPerson(),
+  kind:$("#nKind").value, text:$("#nText").value}, "Shared 💞");
+$("#dIdea").onclick = async () => {
+  const r = await api("/api/near", {action:"date_idea",
+    mood:$("#dMood").value, seed:++ideaSeed + Date.now() % 97});
+  $("#dIdeaOut").textContent = r.idea;
+  if(!$("#dTitle").value) $("#dTitle").value = r.idea.split(",")[0];
+};
+$("#dPlan").onclick = async () => {
+  if(!$("#dWhen").value){ nearMsg("Pick a date and time first."); return; }
+  const r = await nearDo({action:"plan_date", person:nPerson(),
+    title:$("#dTitle").value || $("#dIdeaOut").textContent,
+    when:$("#dWhen").value, idea:$("#dIdeaOut").textContent,
+    city_a:$("#dCityA").value, city_b:$("#dCityB").value,
+    offset_hours:Number($("#dOffset").value) || 0});
+  if(r && r.date){
+    nearMsg(`💞 Date planned: <b>${esc(r.date.title)}</b> — ${esc(r.date.when.replace("T"," "))}` +
+      (r.date.city_b ? ` your time, ${esc(r.date.when_other.replace("T"," "))} in ${esc(r.date.city_b)}.` : "."));
+    await api("/api/reminders", {action:"add",
+      text:"Date with " + nPerson() + ": " + r.date.title,
+      remind_at:r.date.when}).catch(() => {});
+  }
+};
+$("#mAdd").onclick = async () => {
+  const r = await nearDo({action:"movie_add", person:nPerson(),
+    title:$("#mTitle").value, link:$("#mLink").value});
+  if(r && r.movie){ $("#mTitle").value = ""; $("#mLink").value = "";
+    nearMsg("🎬 Added to your queue. Vote for tonight's pick."); }
+};
+$("#mPick").onclick = async () => {
+  const r = await api("/api/near", {action:"movie_pick"});
+  show($("#mOut"), r.pick
+    ? `🍿 Tonight: <b>${esc(r.pick.title)}</b>. Both open it, count down on call, press play on zero.` +
+      (r.pick.link ? ` <button class="mini" id="mPickOpen">Open film</button>` : "")
+    : "Queue is empty — add a film first.");
+  const open = $("#mPickOpen");
+  if(open) open.onclick = () => openBrowser(r.pick.link);
+  renderNear(r.near);
+};
+$("#pSave").onclick = async () => {
+  const r = await nearDo({action:"prompt_answer", person:nPerson(),
+    answer:$("#pAnswer").value});
+  if(r && r.entry){ $("#pAnswer").value = "";
+    nearMsg("💬 Answer shared. Their turn — same question, their words."); }
+};
+$("#wyrNext").onclick = async () => {
+  const r = await api("/api/near", {action:"state"});
+  const deck = [["Beach sunrise","Mountain sunset"],["Cook together","Order the same food"],
+    ["One long call weekly","Little calls every day"],["Travel somewhere new","Return to a favourite place"],
+    ["Watch a film","Play a game"],["Handwritten letters","Voice notes"],
+    ["City lights","Quiet village"],["Dance in the kitchen","Sing in the car"]];
+  const pair = deck[(++wyrSeed + Date.now()) % deck.length];
+  $("#wyrOut").innerHTML = "Would you rather: <b>" + esc(pair[0]) +
+    "</b> — or <b>" + esc(pair[1]) + "</b>?";
+};
+const wordChain = {last:"", used:new Set(), score:0};
+$("#wcGo").onclick = () => {
+  const word = $("#wcWord").value.trim().toLowerCase();
+  if(!/^[a-z]+$/.test(word)){ $("#wcOut").textContent = "One word, letters only."; return; }
+  if(wordChain.used.has(word)){ $("#wcOut").textContent = "Already used — new word!"; return; }
+  if(wordChain.last && word[0] !== wordChain.last.slice(-1)){
+    $("#wcOut").innerHTML = `Needs to start with <b>${esc(wordChain.last.slice(-1).toUpperCase())}</b> (from ${esc(wordChain.last)}).`;
+    return;
+  }
+  wordChain.used.add(word); wordChain.last = word; wordChain.score++;
+  $("#wcWord").value = "";
+  $("#wcOut").innerHTML = `✓ <b>${esc(word)}</b> · chain ${wordChain.score} · next starts with <b>${esc(word.slice(-1).toUpperCase())}</b>. Other person's turn.`;
+};
+$("#wcWord").addEventListener("keydown", e => { if(e.key === "Enter") $("#wcGo").click(); });
+$("#gCreate").onclick = async () => {
+  const questions = $("#gQuestions").value.split("\n").map(line => {
+    const [question, answer] = line.split("=").map(x => (x || "").trim());
+    return {question, answer};
+  }).filter(q => q.question && q.answer);
+  const r = await nearDo({action:"game_create", person:nPerson(),
+    name:$("#gName").value, questions});
+  if(r && r.game) nearMsg("🎮 Game created: <b>" + esc(r.game.name) + "</b>. Tap Play together.");
+};
+function playGame(game){
+  if(!game) return;
+  let index = 0, score = 0;
+  const box = $("#gPlay");
+  const ask = () => {
+    if(index >= game.questions.length){
+      box.innerHTML = `🏆 <b>${esc(game.name)}</b>: ${score}/${game.questions.length}. ` +
+        (score === game.questions.length ? "Perfect — you really know each other." : "Rematch?");
+      api("/api/near", {action:"game_score", id:game.id, score})
+        .then(r => renderNear(r.near)).catch(() => {});
+      return;
+    }
+    const q = game.questions[index];
+    box.innerHTML = `<b>${esc(game.name)}</b> · ${index + 1}/${game.questions.length}<br>${esc(q.question)}
+      <div class="row"><input id="gGuess" aria-label="Your guess" placeholder="Your guess">
+      <button class="primary" id="gGuessGo">Answer</button></div><div id="gGuessOut"></div>`;
+    $("#gGuessGo").onclick = () => {
+      const guess = $("#gGuess").value.trim().toLowerCase();
+      const right = guess === q.answer.trim().toLowerCase();
+      if(right) score++;
+      $("#gGuessOut").innerHTML = right ? "✓ Yes!" :
+        "Not quite — it was <b>" + esc(q.answer) + "</b>.";
+      index++; setTimeout(ask, 1100);
+    };
+    $("#gGuess").focus();
+  };
+  ask();
+}
 
 /* ---------- FINTRACE ---------- */
 $("#body-fintrace").innerHTML = `
@@ -1179,6 +1666,386 @@ function wireWizard(a){
   });
 }
 
+/* ---------- STUDY: student / research / professor ---------- */
+$("#body-study").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>🎓 Study mode</h3>
+ <div class="row" style="margin-top:0" role="group" aria-label="Study mode">
+  <button data-study-mode="student">🎒 Student</button>
+  <button data-study-mode="research">🔬 Research</button>
+  <button data-study-mode="professor">🧑‍🏫 Professor</button></div>
+ <p class="muted small" id="studyIntegrity"></p>
+ <details><summary>AI-use disclosure helper</summary>
+ <p class="muted small" id="studyDisclosure"></p>
+ <div class="row"><button id="disclosureCopy">Copy disclosure</button></div></details></div>
+<div class="card" style="margin-bottom:16px"><h3>🗓 Study planner <span>your week, streamlined</span></h3>
+ <div class="out" id="plannerOut"></div>
+ <div class="row"><input id="sessionTitle" aria-label="Study session" placeholder="Group study / office hours" style="flex:1">
+ <input type="datetime-local" id="sessionWhen" aria-label="Session time">
+ <button class="primary" id="sessionAdd">Add session + reminder</button></div>
+ <div class="row"><input id="meetLink" aria-label="Google Meet link" placeholder="https://meet.google.com/… your Meet link" style="flex:1">
+ <button id="meetSave">Save Meet link</button>
+ <a href="https://meet.google.com/new" target="_blank" rel="noopener"><button type="button">New Meet ↗</button></a>
+ <button id="meetJoin">Join Meet</button></div>
+ <div class="row"><a href="/api/study/download?format=ics"><button type="button">⬇ Export calendar (.ics)</button></a>
+ <button id="syncReminders">Sync assignments → reminders</button>
+ <span class="muted small" id="plannerMsg">Calendar sync, honestly: .ics imports into Google/Apple/Outlook; sessions also get an Add-to-Google-Calendar link. Reading your Google Calendar is in APPS (read-only) — Aanvi never writes to it without a scope you grant there. Meet links are yours; she cannot create one without your Google account.</span></div></div>
+<div class="grid">
+ <div class="card"><h3>📚 Assignments <span>broken into doable steps</span></h3>
+  <label>Title</label><input id="asTitle" placeholder="History essay">
+  <div class="row"><select id="asKind" aria-label="Kind">
+   <option>essay</option><option>exam</option><option>presentation</option>
+   <option>lab</option><option>project</option></select>
+  <input type="date" id="asDue" aria-label="Due date">
+  <button class="primary" id="asAdd">Plan it</button></div>
+  <div class="out" id="asList" style="margin-top:10px"></div>
+  <h3 style="margin-top:16px">Self-prep plan</h3>
+  <div class="row"><label style="margin:0">Days <input id="planDays" type="number" value="7" min="1" max="90" style="width:80px;display:inline-block"></label>
+  <label style="margin:0">Minutes/day <input id="planMins" type="number" value="50" min="10" max="480" style="width:90px;display:inline-block"></label>
+  <button id="planGo">Make my plan</button></div>
+  <div class="out" id="planOut" style="margin-top:10px"></div></div>
+ <div class="card"><h3>🃏 Flashcards <span>spaced repetition, honest recall</span></h3>
+  <label>Notes — one card per line: Question = Answer, or **term** in a sentence</label>
+  <textarea id="fcText" placeholder="Capital of Nepal? = Kathmandu&#10;The **mitochondria** makes energy in the cell"></textarea>
+  <div class="row"><button class="primary" id="fcAdd">Make flashcards</button></div>
+  <div class="out" id="fcOut" style="margin-top:10px"></div>
+  <h3 style="margin-top:16px">Due today</h3><div class="out" id="fcDue"></div>
+  <h3 style="margin-top:16px">⚡ Quiz me <span>from your flashcards</span></h3>
+  <div class="row"><button class="primary" id="quizGo">Start quiz</button>
+  <span class="muted small" id="quizScore"></span></div>
+  <div class="out" id="quizOut" style="margin-top:10px"></div></div>
+ <div class="card"><h3>📖 Citations <span>formatted, never invented</span></h3>
+  <div class="row" style="margin-top:0"><select id="citeStyle" aria-label="Style">
+   <option value="apa">APA</option><option value="mla">MLA</option>
+   <option value="chicago">Chicago</option><option value="harvard">Harvard</option></select></div>
+  <label>Author</label><input id="citeAuthor" placeholder="Jane Smith">
+  <div class="row"><input id="citeYear" aria-label="Year" placeholder="2024" style="max-width:110px">
+  <input id="citeTitle" aria-label="Title" placeholder="Title of the work"></div>
+  <label>Journal / publisher / site</label><input id="citeSource">
+  <label>Link (optional)</label><input id="citeUrl" placeholder="https://…">
+  <label>Your notes, in your own words (research log)</label>
+  <textarea id="citeNotes" placeholder="What this source actually says, and how you will use it"></textarea>
+  <div class="row"><button class="primary" id="citeGo">Format + log source</button></div>
+  <div class="out" id="citeOut" style="margin-top:10px"></div>
+  <h3 style="margin-top:16px">Source log</h3><div class="out" id="sourceList"></div></div>
+ <div class="card"><h3>📊 Presentation / doc <span>prepared in the background</span></h3>
+  <p class="muted small">Give a prompt; Aanvi prepares slides + speaker notes while you do other things — brain-enhanced if a brain is connected in PROFILE, template otherwise, labelled either way. Download PPTX, DOCX or Markdown. References come only from your source log.</p>
+  <label>Prompt</label><input id="deckPrompt" placeholder="Photosynthesis for first-years">
+  <div class="row"><label style="margin:0">Slides <input id="deckSlides" type="number" value="8" min="4" max="20" style="width:80px;display:inline-block"></label>
+  <button class="primary" id="deckGo">Prepare in background</button></div>
+  <div class="out" id="deckJobs" style="margin-top:10px"></div>
+  <h3 style="margin-top:16px">Professor tools</h3>
+  <label>Lesson topic</label><input id="lessonTopic" placeholder="Supply and demand">
+  <div class="row"><button id="lessonGo">Lesson plan</button></div>
+  <label>Rubric criteria — one per line</label>
+  <textarea id="rubricText" placeholder="Argument&#10;Evidence&#10;Citations"></textarea>
+  <div class="row"><button id="rubricGo">Build rubric</button></div>
+  <div class="out" id="profOut" style="margin-top:10px"></div></div>
+</div>`;
+let studyState = null;
+function renderStudy(data){
+  if(!data || !data.study) return;
+  studyState = data.study;
+  $("#studyIntegrity").textContent = data.integrity || "";
+  $("#studyDisclosure").textContent = data.disclosure || "";
+  document.querySelectorAll("[data-study-mode]").forEach(b => {
+    const on = b.dataset.studyMode === studyState.mode;
+    b.classList.toggle("primary", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+  $("#asList").innerHTML = studyState.assignments.length ?
+    studyState.assignments.map(a => {
+      const done = a.done_steps || [];
+      return `<div style="margin-bottom:12px"><b>${esc(a.title)}</b>
+       <span class="muted small">${esc(a.kind)}${a.due ? " · due " + esc(a.due) : ""} · ${done.length}/${(a.steps||[]).length} steps</span>
+       <ul class="clean">${(a.steps||[]).map((step,i) =>
+         `<li class="taskrow"><input type="checkbox" class="tick" data-as-step="${a.id}:${i}" ${done.includes(i) ? "checked" : ""} aria-label="Step done">
+          <span class="grow ${done.includes(i) ? "done" : ""}">${esc(step)}</span></li>`).join("")}</ul></div>`;
+    }).join("") : "No assignments yet — plan one above.";
+  document.querySelectorAll("[data-as-step]").forEach(box => box.onchange = async () => {
+    const [id, step] = box.dataset.asStep.split(":").map(Number);
+    const r = await api("/api/study", {action:"assignment_step", id, step});
+    renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                 disclosure:$("#studyDisclosure").textContent});
+  });
+  const due = data.due_cards || [];
+  $("#fcDue").innerHTML = due.length ? due.map(c =>
+    `<div style="margin-bottom:10px"><b>${esc(c.front)}</b>
+     <div class="row"><button class="mini" data-fc-show="${c.id}">Show answer</button>
+     <span id="fc-back-${c.id}" class="muted"></span></div>
+     <div class="row"><button class="mini" data-fc-known="${c.id}">I knew it ✓</button>
+     <button class="mini" data-fc-unknown="${c.id}">Not yet</button>
+     <span class="muted small">box ${c.box} · reviewed ${c.reviews || 0}</span></div></div>`).join("")
+    : "Nothing due. Make cards above, or rest — spacing works.";
+  document.querySelectorAll("[data-fc-show]").forEach(b => b.onclick = () => {
+    const card = studyState.flashcards.find(c => c.id === Number(b.dataset.fcShow));
+    $("#fc-back-" + card.id).textContent = card.back;
+  });
+  const review = async (id, known) => {
+    await api("/api/study", {action:"review", id, known});
+    refreshStudy();
+  };
+  document.querySelectorAll("[data-fc-known]").forEach(b =>
+    b.onclick = () => review(Number(b.dataset.fcKnown), true));
+  document.querySelectorAll("[data-fc-unknown]").forEach(b =>
+    b.onclick = () => review(Number(b.dataset.fcUnknown), false));
+  $("#sourceList").innerHTML = studyState.sources.length ?
+    "<ul class='clean'>" + studyState.sources.slice().reverse().map(src =>
+      `<li>${esc(src.reference || src.title)}
+       <br><span class="muted small">credibility ${src.check ? src.check.score + "/" + src.check.of : "?"} — ${esc(src.check ? src.check.verdict : "")}</span></li>`).join("") + "</ul>"
+    : "No sources logged yet.";
+}
+async function refreshPlanner(){
+  try{
+    const r = await api("/api/study", {action:"planner"});
+    if(r.meet_link) $("#meetLink").value = r.meet_link;
+    const p = r.planner;
+    $("#plannerOut").innerHTML =
+      (p.overdue.length ? "<p class='err'>Overdue: " + esc(p.overdue.join(", ")) + "</p>" : "") +
+      "<ul class='clean'>" + p.agenda.map(day => {
+        const bits = [];
+        if(day.assignments.length) bits.push("📚 " + day.assignments.join(", "));
+        if(day.cards_due) bits.push("🃏 " + day.cards_due + " card(s) due");
+        day.sessions.forEach(sess => bits.push("🎥 " + sess.title + " " +
+          String(sess.when).slice(11,16) + (sess.meet ? " · Meet saved" : "")));
+        return `<li><b>${esc(day.date)}</b> — ${bits.length ? esc(bits.join(" · ")) : "<span class='muted'>clear</span>"}</li>`;
+      }).join("") + "</ul>";
+  }catch(e){ fail($("#plannerOut"), e); }
+}
+$("#sessionAdd").onclick = async () => {
+  if(!$("#sessionTitle").value.trim() || !$("#sessionWhen").value){
+    $("#plannerMsg").textContent = "Give the session a title and time."; return;
+  }
+  const r = await api("/api/study", {action:"session",
+    title:$("#sessionTitle").value, when:$("#sessionWhen").value,
+    meet:$("#meetLink").value});
+  $("#plannerMsg").innerHTML = "Session added with a reminder. " +
+    `<a href="${esc(r.google_link)}" target="_blank" rel="noopener">Add to Google Calendar ↗</a>`;
+  refreshPlanner(); refreshToday().catch(() => {});
+};
+$("#meetSave").onclick = async () => {
+  try{ await api("/api/study", {action:"meet", link:$("#meetLink").value});
+       $("#plannerMsg").textContent = "Meet link saved for your sessions."; }
+  catch(e){ $("#plannerMsg").textContent = e.message; }
+};
+$("#meetJoin").onclick = () => {
+  const link = $("#meetLink").value.trim();
+  if(link) window.open(link, "_blank", "noopener");
+  else $("#plannerMsg").textContent = "Paste your Meet link first, or tap New Meet.";
+};
+$("#syncReminders").onclick = async () => {
+  const r = await api("/api/study", {action:"sync_reminders"});
+  $("#plannerMsg").textContent = "Synced " + r.synced + " assignment(s) into reminders.";
+  refreshToday().catch(() => {});
+};
+let quizState = {items:[], index:0, score:0};
+$("#quizGo").onclick = async () => {
+  const r = await api("/api/study", {action:"quiz", count:5});
+  quizState = {items:r.quiz, index:0, score:0};
+  $("#quizScore").textContent = "";
+  if(!r.quiz.length){
+    $("#quizOut").textContent = "Make at least 2 flashcards first — the quiz builds itself from them.";
+    return;
+  }
+  askQuiz();
+};
+function askQuiz(){
+  const {items, index, score} = quizState;
+  if(index >= items.length){
+    $("#quizOut").innerHTML = `🏆 Quiz done: <b>${score}/${items.length}</b>. ` +
+      (score === items.length ? "Perfect recall." : "The missed ones return sooner — that is the system working.");
+    $("#quizScore").textContent = score + "/" + items.length;
+    refreshStudy();
+    return;
+  }
+  const q = items[index];
+  $("#quizOut").innerHTML = `<b>${index + 1}/${items.length}.</b> ${esc(q.front)}
+    <div class="row">${q.choices.map(choice =>
+      `<button data-quiz-choice="${esc(choice)}">${esc(choice)}</button>`).join("")}</div>
+    <div id="quizFeedback"></div>`;
+  document.querySelectorAll("[data-quiz-choice]").forEach(b => b.onclick = async () => {
+    const right = b.dataset.quizChoice === q.answer;
+    if(right) quizState.score++;
+    $("#quizFeedback").innerHTML = right ? "✓ Correct." :
+      "Not quite — <b>" + esc(q.answer) + "</b>.";
+    if(q.id) await api("/api/study", {action:"review", id:q.id, known:right}).catch(() => {});
+    quizState.index++;
+    setTimeout(askQuiz, 1000);
+  });
+}
+async function refreshStudy(){
+  try{ renderStudy(await api("/api/study", {action:"state"})); }
+  catch(e){ fail($("#asList"), e); }
+  refreshDeckJobs().catch(() => {});
+  refreshPlanner().catch(() => {});
+}
+document.querySelectorAll("[data-study-mode]").forEach(b => b.onclick = async () => {
+  const r = await api("/api/study", {action:"mode", mode:b.dataset.studyMode});
+  renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+               disclosure:$("#studyDisclosure").textContent});
+});
+$("#disclosureCopy").onclick = async () => {
+  try{ await navigator.clipboard.writeText($("#studyDisclosure").textContent);
+       $("#disclosureCopy").textContent = "Copied ✓"; }catch(e){}
+};
+$("#asAdd").onclick = async () => {
+  if(!$("#asTitle").value.trim()) return;
+  await api("/api/study", {action:"assignment", title:$("#asTitle").value,
+    kind:$("#asKind").value, due:$("#asDue").value || undefined});
+  $("#asTitle").value = ""; refreshStudy();
+};
+$("#planGo").onclick = async () => {
+  const r = await api("/api/study", {action:"plan",
+    days:Number($("#planDays").value), minutes:Number($("#planMins").value)});
+  $("#planOut").innerHTML = "<ul class='clean'>" + r.plan.map(d =>
+    `<li><b>Day ${d.day}</b> · ${d.minutes}m — ${esc(d.focus)}</li>`).join("") + "</ul>";
+};
+$("#fcAdd").onclick = async () => {
+  const r = await api("/api/study", {action:"flashcards", text:$("#fcText").value});
+  show($("#fcOut"), "Made <b>" + r.added + "</b> flashcard(s). They return on a spacing schedule.");
+  $("#fcText").value = ""; refreshStudy();
+};
+$("#citeGo").onclick = async () => {
+  const fields = {style:$("#citeStyle").value, author:$("#citeAuthor").value,
+    year:$("#citeYear").value, title:$("#citeTitle").value,
+    source:$("#citeSource").value, url:$("#citeUrl").value,
+    notes:$("#citeNotes").value};
+  try{
+    const cited = await api("/api/study", {action:"cite", ...fields});
+    if(fields.title) await api("/api/study", {action:"source", ...fields});
+    show($("#citeOut"), esc(cited.citation.reference) +
+      "<br><span class='muted small'>In text: " + esc(cited.citation.in_text) + "</span>" +
+      (cited.citation.warning ? "<br><span class='err'>" + esc(cited.citation.warning) + "</span>" : ""));
+    refreshStudy();
+  }catch(e){ fail($("#citeOut"), e); }
+};
+async function refreshDeckJobs(){
+  const r = await api("/api/study", {action:"jobs"});
+  $("#deckJobs").innerHTML = r.jobs.length ? "<ul class='clean'>" +
+    r.jobs.slice().reverse().map(job => `<li>
+     <b>${esc(job.deck_title || job.prompt)}</b>
+     <span class="tag ${job.status === "ready" ? "ok" : job.status === "failed" ? "bad" : "warn"}">${esc(job.status)}</span>
+     <br><span class="muted small">${esc(job.mode)} · ${job.slide_count || job.slides} slides` +
+     (job.deck_source ? " · prepared by " + esc(job.deck_source) : "") +
+     (job.est_cost_usd !== null && job.est_cost_usd !== undefined ? " · est. $" + job.est_cost_usd : "") +
+     (job.error ? "<br>" + esc(job.error) : "") + "</span>" +
+     (job.status === "ready" ? `<div class="row">
+       <a href="/api/study/download?id=${job.id}&format=pptx"><button type="button">⬇ PPTX</button></a>
+       <a href="/api/study/download?id=${job.id}&format=docx"><button type="button">⬇ DOCX</button></a>
+       <a href="/api/study/download?id=${job.id}&format=md"><button type="button">⬇ Markdown</button></a></div>` : "") +
+     "</li>").join("") + "</ul>"
+    : "Nothing prepared yet — give a prompt above.";
+  if(r.jobs.some(job => job.status === "preparing"))
+    setTimeout(() => refreshDeckJobs().catch(() => {}), 2500);
+}
+$("#deckGo").onclick = async () => {
+  if(!$("#deckPrompt").value.trim()) return;
+  await api("/api/study", {action:"deck", prompt:$("#deckPrompt").value,
+    slides:Number($("#deckSlides").value),
+    mode: studyState ? studyState.mode : "student"});
+  show($("#deckJobs"), "Preparing in the background — keep talking, it will appear here.");
+  setTimeout(() => refreshDeckJobs().catch(() => {}), 800);
+};
+$("#lessonGo").onclick = async () => {
+  const r = await api("/api/study", {action:"lesson", topic:$("#lessonTopic").value});
+  $("#profOut").innerHTML = "<b>" + esc(r.lesson.topic) + "</b> · " + r.lesson.minutes +
+    "m<ul class='clean'>" + r.lesson.steps.map(step => "<li>" + esc(step) + "</li>").join("") + "</ul>";
+};
+$("#rubricGo").onclick = async () => {
+  const criteria = $("#rubricText").value.split("\n").filter(x => x.trim());
+  const r = await api("/api/study", {action:"rubric", criteria});
+  $("#profOut").innerHTML = "<table><tr><th>Criterion</th>" +
+    r.rubric.levels.map(level => "<th>" + esc(level) + "</th>").join("") + "</tr>" +
+    r.rubric.rows.map(row => "<tr><td><b>" + esc(row.criterion) + "</b></td>" +
+      r.rubric.levels.map(() => "<td class='muted'>describe…</td>").join("") + "</tr>").join("") + "</table>";
+};
+
+/* ---------- GROW: auto-expand with review + approval ---------- */
+$("#body-grow").innerHTML = `
+<div class="grid">
+ <div class="card"><h3>🌱 Ask for a new feature</h3>
+  <p class="muted small">Say it plainly — or while talking: “I wish you could track water glasses”.</p>
+  <div class="row" style="margin-top:0"><input id="growWish" aria-label="Feature wish"
+   placeholder="track water glasses every day">
+  <button class="primary" id="growAsk">Draft it</button></div>
+  <div class="out" id="growOut" style="margin-top:10px"></div>
+  <h3 style="margin-top:16px">Grow in your direction</h3>
+  <p class="muted small">From what Aanvi has learned about you — you choose, always.</p>
+  <div class="out" id="growSuggest"></div>
+  <details><summary>Honest limits — how smart is the drafting?</summary>
+  <p>Without a local smart helper (PROFILE), drafting is simple
+  pattern-matching: she recognises track / remind / note / open /
+  find wishes and turns them into a safe recipe. With Ollama or
+  LM Studio connected, answers get richer, but the rule never
+  changes: <b>she does not write and run her own code</b>. Installed
+  skills are declarative recipes (a trigger phrase + one action her
+  existing engine already knows), reviewed by you, removable
+  anytime. Anything needing login, payment, sending or posting is
+  marked blocked for auto-install and explained — that needs your
+  hands or a connector in APPS.</p></details></div>
+ <div class="card"><h3>Review before anything installs</h3>
+  <div class="out" id="growProposals"></div>
+  <h3 style="margin-top:16px">Installed skills</h3>
+  <div class="out" id="growSkills"></div></div>
+</div>`;
+function renderGrow(data){
+  if(!data) return;
+  const proposals = data.proposals || [];
+  $("#growProposals").innerHTML = proposals.length ? "<ul class='clean'>" +
+    proposals.slice().reverse().map(p => `<li>
+     <b>${esc(p.title)}</b> <span class="tag ${p.status === "installed" ? "ok" : p.status === "rejected" ? "bad" : "warn"}">${esc(p.status.replace("_"," "))}</span>
+     <br><span class="muted small">${esc(p.spec)}</span>
+     <br><span class="muted small">Sandbox: “${esc(p.sandbox.input)}” → ${esc(p.sandbox.would)} · real data touched: no · ${p.sandbox.passed ? "passed ✓" : "failed"}</span>
+     <br><span class="muted small">Permissions: ${esc(p.permissions.join(" · "))}</span>
+     ${p.blocked ? `<br><span class="err">${esc(p.blocked_reason)}</span>` : ""}
+     ${p.status === "awaiting_review" ? `<div class="row">
+       <button class="primary mini" data-grow-install="${p.id}" ${p.blocked ? "disabled" : ""}>Approve + install</button>
+       <button class="mini" data-grow-reject="${p.id}">Reject</button></div>` : ""}
+     </li>`).join("") + "</ul>"
+    : "No proposals yet — ask for a feature on the left.";
+  const skills = data.skills || [];
+  $("#growSkills").innerHTML = skills.length ? "<ul class='clean'>" + skills.map(k =>
+    `<li class="taskrow"><span class="grow">🌱 <b>${esc(k.title)}</b>
+     <span class="muted small">say “${esc(k.trigger)} …” · used ${k.uses || 0}</span></span>
+     <button class="mini" data-grow-uninstall="${k.id}">Uninstall</button></li>`).join("") + "</ul>"
+    : "Nothing installed yet. Approved proposals land here.";
+  const suggestions = data.suggestions || [];
+  $("#growSuggest").innerHTML = suggestions.length ? "<ul class='clean'>" +
+    suggestions.map(x => `<li class="taskrow"><span class="grow"><b>${esc(x.title)}</b>
+     <br><span class="muted small">${esc(x.why)}</span></span>
+     <button class="mini" data-grow-wish="${esc(x.wish)}">Draft this</button></li>`).join("") + "</ul>"
+    : "Talk with Aanvi a little — suggestions grow from that.";
+  document.querySelectorAll("[data-grow-install]").forEach(b => b.onclick = async () => {
+    try{ const r = await api("/api/grow", {action:"install", id:Number(b.dataset.growInstall)});
+      show($("#growOut"), "🌱 Installed: <b>" + esc(r.skill.title) + "</b> — say “" + esc(r.skill.trigger) + " …” anytime.");
+      renderState(r.state); refreshGrow();
+    }catch(e){ fail($("#growOut"), e); } });
+  document.querySelectorAll("[data-grow-reject]").forEach(b => b.onclick = async () => {
+    await api("/api/grow", {action:"reject", id:Number(b.dataset.growReject)}); refreshGrow(); });
+  document.querySelectorAll("[data-grow-uninstall]").forEach(b => b.onclick = async () => {
+    if(!confirm("Uninstall this skill? Your data stays.")) return;
+    const r = await api("/api/grow", {action:"uninstall", id:Number(b.dataset.growUninstall)});
+    renderState(r.state); refreshGrow(); });
+  document.querySelectorAll("[data-grow-wish]").forEach(b => b.onclick = () => {
+    $("#growWish").value = b.dataset.growWish; $("#growAsk").click(); });
+}
+async function refreshGrow(){
+  try{ const data = await api("/api/grow", {action:"list"});
+       window.__growSuggestions = data.suggestions || [];
+       renderGrow(data); }
+  catch(e){ fail($("#growProposals"), e); }
+}
+$("#growAsk").onclick = async () => {
+  if(!$("#growWish").value.trim()) return;
+  try{
+    const r = await api("/api/grow", {action:"request", text:$("#growWish").value});
+    $("#growWish").value = "";
+    show($("#growOut"), "Drafted and sandbox-tested. Review it on the right — nothing installs without your approval." +
+      (r.proposal.blocked ? "<br><span class='err'>" + esc(r.proposal.blocked_reason) + "</span>" : ""));
+    renderState(r.state); refreshGrow();
+  }catch(e){ fail($("#growOut"), e); }
+};
+$("#growWish").addEventListener("keydown", e => { if(e.key === "Enter") $("#growAsk").click(); });
+
 /* ---------- PROFILE: account, smarter answers, your data ---------- */
 $("#body-profile").innerHTML = `
 <div class="grid">
@@ -1227,6 +2094,42 @@ $("#body-profile").innerHTML = `
   <p class="muted small">She also learns gently from what you tell her — “call me …”,
   “keep answers short”, “be playful”. Nothing sensitive is guessed, and this
   travels with your data file to your other devices.</p></div>
+ <div class="card" style="grid-column:1/-1"><h3>🧠 Her brain <span>Claude, ChatGPT, Gemini and friends — behind Aanvi</span></h3>
+  <p class="muted small">Connect a brain with <b>your own API key</b> and
+  <b>Ask smarter</b> answers through it — still in Aanvi's voice, still
+  knowing you. The key stays on this device, is never shown back, and
+  is only used when you tap Ask smarter. Honest cost: API billing is
+  separate from ChatGPT Plus / Claude Pro / Gemini Advanced — those
+  subscriptions do not include it. Small models cost fractions of a
+  cent per ask; free routes are Gemini/Groq free tiers, OpenRouter
+  free models, or the local helper below. A daily cap stops surprises.</p>
+  <div class="row"><label class="switch"><input type="checkbox" id="brainShare" checked><span class="track"></span>
+   share what she remembers with the brain</label>
+  <label style="margin:0">Daily cap <input id="brainCap" type="number" min="1" max="10000" value="100" style="width:90px;display:inline-block"></label>
+  <button id="brainSettings">Save brain settings</button>
+  <span class="muted small" id="brainUsage"></span></div>
+  <div class="out" id="brainOut" style="margin-top:10px"></div>
+  <div class="grid" id="brainGrid" style="margin-top:12px"></div></div>
+ <div class="card"><h3>📲 Get Aanvi on your phone <span>no terminal, no code</span></h3>
+  <p class="muted small"><b>Already have an Aanvi address?</b> Open it on the phone:
+  Android/Chrome shows <b>Install Aanvi</b> on TODAY (one tap);
+  iPhone is <b>Share → Add to Home Screen</b> (Apple allows no install button).
+  She opens full-screen from her icon — tap, talk, done.</p>
+  <p class="muted small"><b>Starting from zero?</b> One free deploy gives you that
+  address, with HTTPS so install + microphone work properly:</p>
+  <div class="row"><a href="https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio"
+   target="_blank" rel="noopener"><button class="primary" type="button">🚀 Deploy my free Aanvi</button></a>
+  <button id="shareAanvi">Share this page</button></div>
+  <ol class="install-steps muted small">
+   <li>Tap deploy, sign in with GitHub, tap <b>Apply</b>. No code, no terminal.</li>
+   <li>Wait for your address (…onrender.com), open it on your phone.</li>
+   <li>Install as above, create your profile with a strong password.</li>
+  </ol>
+  <p class="muted small">Honest limits: Render's free tier <b>sleeps after ~15 idle
+  minutes and can lose local files</b> on restart — perfect to try her, not her
+  forever home. Background checks also sleep with it. For always-on with your
+  data kept, the free Oracle + Tailscale route is in
+  <b>docs/FREE-CLOUD.md</b>; your data file (left) moves everything either way.</p></div>
  <div class="card"><h3>Every device, even offline</h3>
   <p class="muted small">Install Aanvi like an app: browser menu → <b>Install</b> /
   <b>Add to Home Screen</b>. She opens full-screen on phone, tablet and computer.
@@ -1294,6 +2197,79 @@ $("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; 
   show($("#sOut"), `<span class="tag ok">done</span> Added ${added} new ${added === 1 ? "item" : "items"}. Anything already here was left as it was.`);
   const s = await api("/api/state", {}); renderState(s.state);
 }catch(err){ fail($("#sOut"), err); } };
+
+$("#shareAanvi").onclick = async () => {
+  const data = {title:"Aanvi", text:"My personal assistant — tap and talk.",
+                url: location.href};
+  try{ if(navigator.share) await navigator.share(data);
+       else { await navigator.clipboard.writeText(location.href);
+              $("#shareAanvi").textContent = "Link copied ✓"; } }
+  catch(e){}
+};
+
+/* ---------- brains: Claude / ChatGPT / Gemini behind Aanvi ---------- */
+async function refreshBrains(){
+  try{
+    const r = await api("/api/brain", {action:"status"});
+    const b = r.brain;
+    $("#brainShare").checked = b.share_memories;
+    $("#brainCap").value = b.daily_cap;
+    $("#brainUsage").textContent = b.asks_today + " smarter ask(s) today · cap " + b.daily_cap +
+      (b.active ? " · brain: " + b.active : " · no brain yet (local/memory answers)");
+    $("#brainGrid").innerHTML = b.providers.map(p => `<div class="card appcard">
+      <div class="apphead"><span class="appicon" aria-hidden="true">${p.icon}</span>
+       <h3>${esc(p.name)}</h3>
+       ${p.connected ? `<span class="tag ok">connected${b.active === p.id ? " · active brain" : ""}</span>`
+                     : `<span class="tag">not connected</span>`}</div>
+      <p class="muted small" style="margin:0">${esc(p.cost)}</p>
+      ${p.connected ? `<p class="muted small" style="margin:0">Model: ${esc(p.model || p.default_model)}</p>
+       <div class="row">${b.active === p.id ? "" : `<button class="primary" data-brain-use="${p.id}">Use this brain</button>`}
+       <button data-brain-test="${p.id}">Test</button>
+       <button data-brain-disconnect="${p.id}">Disconnect</button></div>`
+      : `<label>Your API key <span class="muted">(from <a href="${esc(p.console)}" target="_blank" rel="noopener">their console ↗</a>)</span></label>
+       <input id="brain-key-${p.id}" type="password" autocomplete="off" placeholder="paste key — stays on this device">
+       <label>Model</label><input id="brain-model-${p.id}" value="${esc(p.default_model)}">
+       <div class="row"><button class="primary" data-brain-connect="${p.id}">Connect ${esc(p.name)}</button></div>`}
+     </div>`).join("");
+    document.querySelectorAll("[data-brain-connect]").forEach(btn => btn.onclick = async () => {
+      const id = btn.dataset.brainConnect;
+      try{
+        await api("/api/brain", {action:"connect", provider:id,
+          key:$("#brain-key-" + id).value, model:$("#brain-model-" + id).value});
+        show($("#brainOut"), "🧠 Connected. Tap <b>Test</b>, then use <b>Ask smarter</b> in AANVI.");
+        refreshBrains(); refreshProfile();
+      }catch(e){ fail($("#brainOut"), e); }
+    });
+    document.querySelectorAll("[data-brain-use]").forEach(btn => btn.onclick = async () => {
+      await api("/api/brain", {action:"select", provider:btn.dataset.brainUse});
+      refreshBrains(); refreshProfile();
+    });
+    document.querySelectorAll("[data-brain-disconnect]").forEach(btn => btn.onclick = async () => {
+      if(!confirm("Disconnect this brain? The key is deleted from this device.")) return;
+      await api("/api/brain", {action:"disconnect", provider:btn.dataset.brainDisconnect});
+      refreshBrains(); refreshProfile();
+    });
+    document.querySelectorAll("[data-brain-test]").forEach(btn => btn.onclick = async () => {
+      show($("#brainOut"), "Asking the brain…");
+      try{
+        await api("/api/brain", {action:"select", provider:btn.dataset.brainTest});
+        const r = await api("/api/brain", {action:"test"});
+        show($("#brainOut"), "🧠 " + esc(r.test.brain) + " (" + esc(r.test.model) + "): " +
+          esc(r.test.reply) + `<br><span class="muted small">${r.test.tokens_in}+${r.test.tokens_out} tokens · est. $${r.test.est_cost_usd}</span>`);
+        refreshBrains();
+      }catch(e){ fail($("#brainOut"), e); }
+    });
+  }catch(e){ fail($("#brainOut"), e); }
+}
+$("#brainSettings").onclick = async () => {
+  try{
+    await api("/api/brain", {action:"settings",
+      share_memories:$("#brainShare").checked,
+      daily_cap:Number($("#brainCap").value)});
+    show($("#brainOut"), "Brain settings saved.");
+    refreshBrains();
+  }catch(e){ fail($("#brainOut"), e); }
+};
 
 /* ---------- persona: how Aanvi knows you ---------- */
 async function refreshPersona(){
@@ -1378,7 +2354,18 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
   refreshProfile(); refreshPersona(); netStatus(); flushOfflineQueue();
   if("serviceWorker" in navigator)
     navigator.serviceWorker.register("/sw.js").catch(() => {});
-  const askParam = new URLSearchParams(location.search).get("ask");
+  loadBrief(false).catch(() => {});
+  refreshGrow().then(() => {}).catch(() => {});
+  refreshBrains().catch(() => {});
+  refreshStudy().catch(() => {});
+  const bootParams = new URLSearchParams(location.search);
+  if(bootParams.has("talk")){
+    select("aanvi");
+    $("#liveState").textContent = "Tap Start talking — browsers need your tap before the microphone, nobody can skip that.";
+    $("#liveStart").focus();
+  }
+  if(bootParams.has("brief")){ select("today"); loadBrief(true); }
+  const askParam = bootParams.get("ask");
   if(askParam){
     select("aanvi"); $("#aCmd").value = askParam;
     const s = await api("/api/state", {}).catch(() => null);
@@ -1410,8 +2397,20 @@ MANIFEST_JSON = """{
   "display": "standalone",
   "background_color": "#0b0e14",
   "theme_color": "#121724",
-  "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml",
-             "purpose": "any"}]
+  "icons": [
+    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png",
+     "purpose": "any"},
+    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png",
+     "purpose": "any maskable"},
+    {"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml",
+     "purpose": "any"}],
+  "shortcuts": [
+    {"name": "Talk to Aanvi", "url": "/?talk=1",
+     "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Daily brief", "url": "/?brief=1",
+     "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Browser", "url": "/#browser",
+     "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]}]
 }
 """
 
@@ -1428,10 +2427,11 @@ ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 # network; API calls are never cached (your data stays live/local),
 # and commands typed offline are queued by the page and synced later.
 SERVICE_WORKER_JS = """
-const CACHE = "aanvi-shell-v1";
+const CACHE = "aanvi-shell-v2";
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c =>
-    c.addAll(["/", "/manifest.webmanifest", "/icon.svg"])));
+    c.addAll(["/", "/manifest.webmanifest", "/icon.svg",
+      "/icon-192.png", "/icon-512.png"])));
   self.skipWaiting();
 });
 self.addEventListener("activate", e => {
@@ -1452,3 +2452,43 @@ self.addEventListener("fetch", e => {
       hit => hit || caches.match("/"))));
 });
 """
+
+
+def icon_png(size=192):
+    """Install icon as real PNG bytes, generated (no binary in repo).
+
+    Chrome/Android one-tap install requires 192px and 512px PNGs;
+    generating them keeps the repo text-only and dependency-free.
+    """
+    import struct
+    import zlib
+
+    size = 512 if size > 256 else 192
+    # Letter A drawn from a tiny bitmap, scaled to the icon.
+    glyph = ["01110", "10001", "10001", "11111",
+             "10001", "10001", "10001"]
+    cell = size // 9
+    ox, oy = (size - cell * 5) // 2, (size - cell * 7) // 2
+    rows = []
+    for y in range(size):
+        row = bytearray(b"\x00")
+        gy = (y - oy) // cell if oy <= y < oy + cell * 7 else -1
+        for x in range(size):
+            t = (x + y) / (2 * size)
+            r = int(110 + (157 - 110) * t)
+            g = int(168 + (123 - 168) * t)
+            b = int(254 + (255 - 254) * t)
+            gx = (x - ox) // cell if ox <= x < ox + cell * 5 else -1
+            if 0 <= gy < 7 and 0 <= gx < 5 and glyph[gy][gx] == "1":
+                r = g = b = 255
+            row += bytes((r, g, b, 255))
+        rows.append(bytes(row))
+    def chunk(kind, data):
+        return (struct.pack(">I", len(data)) + kind + data
+                + struct.pack(">I", zlib.crc32(kind + data)
+                              & 0xFFFFFFFF))
+    return (b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size,
+                                         8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"".join(rows), 6))
+            + chunk(b"IEND", b""))

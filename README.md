@@ -7,17 +7,32 @@ Merged architecture: **AANVI** is the agent, **GLANCE** is its memory layer,
 **FINTRACE** is the specialist forensic-accounting niche. NEAR, WORLDLENS,
 BUYWISE and OVERLAY live as features inside AANVI instead of separate shells.
 
-## Run
+## Get her on your phone — no terminal, no code
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio)
+
+Tap deploy, sign in with GitHub, tap Apply, open your new address on
+the phone, then **Install Aanvi** (Android, one tap) or
+**Share → Add to Home Screen** (iPhone — Apple allows no install
+button). She lives on your home screen: tap her icon, tap
+**Talk to Aanvi**, speak — reminders, memories, lists, browser and
+your daily brief happen while you talk. Honest limits (free tier
+sleeps and can lose files; microphone needs your tap; a closed app
+cannot run by itself) and the always-on free route:
+[docs/HOME-SCREEN-AND-BROWSER.md](docs/HOME-SCREEN-AND-BROWSER.md).
+
+## Run (for developers)
 ```bash
 git clone https://github.com/rssvaibhav2000-dot/AI-Portfolio.git
 cd AI-Portfolio
 python3 server.py   # then open http://127.0.0.1:8765
 ```
 
-The browser UI opens on **TODAY** — tasks due, approvals waiting for
-your OK, pinned memories, quick add and search-everything — with a
-toggle for each module: **AANVI, GLANCE, NEAR, FINTRACE, WORLDLENS,
-BUYWISE, OVERLAY, APPS, PROFILE**. Every panel is wired to the real local
+The browser UI opens on **TODAY**, talk-first: one big **Talk to
+Aanvi** button, the **daily brief**, **reminders** with times and
+snooze, install button, tasks, approvals and search-everything —
+with a toggle for each module: **AANVI, BROWSER, GLANCE, NEAR,
+FINTRACE, WORLDLENS, BUYWISE, OVERLAY, APPS, PROFILE**. Every panel is wired to the real local
 code below. Click **Try with sample data** to see it populated.
 She is personal from day one, not generic: say `call me …`,
 `keep answers short`, `be playful`, `mix in Telugu` and she learns
@@ -38,6 +53,43 @@ answers in an emotional voice, does the action — task, memory,
 list, today — and keeps listening until you say stop. Premium
 glass UI, animated presence orb, chat bubbles; typing still works
 everywhere she talks.
+**BROWSER** is the web inside Aanvi (address/search, back/forward,
+saved pages, remember-page) plus **background checks**: say
+`watch example.com every 60 minutes for tickets` and she re-reads
+that public page alone on schedule, remembers what she finds and
+puts it in your brief — read-only rails, no login/forms/CAPTCHA/
+buying, anything consequential waits for your OK. Checks run
+where her server runs; a sleeping Mac or closed phone app means
+they sleep too. See
+[docs/HOME-SCREEN-AND-BROWSER.md](docs/HOME-SCREEN-AND-BROWSER.md).
+**GROW** is auto-expand with a seatbelt: ask for a missing
+feature ("I wish you could track water glasses"), Aanvi drafts a
+proposal, sandbox-tests it without touching your data, and
+installs nothing until you review and approve. Installed skills
+are declarative recipes (trigger + one safe action), never code
+she wrote and runs alone; login/payment/sending wishes are marked
+blocked and explained. Suggestions grow from what she has learned
+about you. Without a local LLM the drafting is honest
+pattern-matching; with one, answers get richer but the rule stays.
+**Her brain** (PROFILE) connects Claude, ChatGPT, Gemini, Groq or
+OpenRouter behind Aanvi with your own API key: **Ask smarter**
+answers through it in her voice, knowing you (memory-sharing is a
+toggle), with token count, estimated cost and a daily cap. Honest
+cost: API billing is separate from ChatGPT Plus / Claude Pro /
+Gemini Advanced; small models are fractions of a cent per ask
+(Dec 2026 rates in the UI), Gemini/Groq/OpenRouter have free
+routes, and local Ollama stays free and private.
+**STUDY** is student / research / professor mode: assignments
+broken into steps, self-prep plans, spaced-repetition flashcards,
+citation formatting (APA/MLA/Chicago/Harvard) with a source log
+that never invents details, lesson plans and rubrics, and
+a streamlined planner (week agenda, quiz mode from flashcards,
+calendar .ics export + Google Calendar links, Meet join, sync to
+reminders and the daily brief), presentations/docs prepared in
+the background from a prompt —
+brain-enhanced when a brain is connected, template otherwise,
+downloadable as PPTX/DOCX/Markdown. Integrity line built in: she
+helps you learn, she will not write work to submit as your own.
 **APPS** connects your other apps — Gmail, Calendar, Drive, Docs,
 Outlook, Notion, GitHub, Canva, Zoom, Instagram, Facebook,
 Tailscale, DeepL, Gumroad, ChatGPT, or any app with a key. Tap
@@ -63,7 +115,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 135 tests
+python3 -m unittest discover -s tests -v   # 176 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -95,8 +147,13 @@ Closing the app no longer wipes your day — guests included.
   search across memories/tasks/lists/shared notes, and an approval
   ledger: consequential actions wait as `approval_required` until you
   approve or reject them (`approve 1`) — recorded, never executed.
-- **Features** (`aanvi/features.py`) — NEAR consent-gated sharing
-  (removable items), WORLDLENS glossary lookup plus your own saved
+- **NEAR** (`aanvi/features.py`) — long-distance together, consent-
+  gated: plan dates with both cities' times + countdown (and a
+  reminder), watch-together film queue with votes and tonight's
+  pick, daily prompt both answer, would-you-rather, word chain,
+  and create-your-own quiz games with scores. Same Aanvi
+  address/profile on both phones, or move the data file; no
+  location or surveillance. WORLDLENS glossary lookup plus your own saved
   words, BUYWISE delivered-total and per-unit offer ranking with
   savings vs the worst offer, OVERLAY cards you can copy.
 - **Integrations** (`integrations.py`, PROFILE tab) — truly-useful layer,
@@ -133,6 +190,14 @@ Closing the app no longer wipes your day — guests included.
 | Local LLM | optional connector to your own Ollama/LM Studio; no model bundled |
 | Login/profile + sync | real, local profiles; sync is a file you move, no cloud |
 | App connectors (APPS tab) | real, read-only; your own keys/sign-in, stored locally |
+| Talk-first home, daily brief, timed reminders + snooze | real; nudges while app open, no push bundled |
+| Browser panel | real iframe browser; some sites refuse framing (use Open outside) |
+| NEAR long-distance (dates/films/games/prompt) | real, consent-gated; same server/profile or data file to share |
+| Auto-expand GROW | real proposals + sandbox dry-run + approval install; declarative skills only, no self-run code |
+| Brain connectors (Claude/ChatGPT/Gemini/Groq/OpenRouter) | real, your own key stored locally; API cost separate from subscriptions |
+| STUDY mode + background PPT/DOC prep | real; template offline, brain-enhanced with a key; no invented citations |
+| Background scheduled checks | real, read-only public pages; no JS/login; server must be awake |
+| One-click deploy + phone install | Render button + PWA install; free tier sleeps/can lose files |
 | Glasses, calls, device control | mock/roadmap, not claimed |
 
 Nothing sends, pays, locates or records. Voice recognition is the one

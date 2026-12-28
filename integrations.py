@@ -274,7 +274,16 @@ def export_bundle(agent, profile=None):
         "glossary": dict(agent.glossary),
         "persona": dict(getattr(agent, "persona", {}) or {}),
         "near": {"consent": dict(agent.near.consent),
-                 "items": agent.near.timeline()},
+                 "items": agent.near.timeline(),
+                 "dates": [dict(d) for d in agent.near.dates],
+                 "movies": [dict(m) for m in agent.near.movies],
+                 "games": [dict(g) for g in agent.near.games],
+                 "prompt_answers": [dict(a) for a in
+                                    agent.near.prompt_answers],
+                 "checks": [dict(c) for c in
+                            getattr(agent, "checks", [])],
+                 "skills": [dict(k) for k in
+                            getattr(agent, "skills", [])]},
     }
 
 
@@ -301,7 +310,8 @@ def import_bundle(agent, bundle):
             try:
                 added = agent.add_task(
                     task["text"], due=task.get("due"),
-                    priority=task.get("priority") or "normal")
+                    priority=task.get("priority") or "normal",
+                    remind_at=task.get("remind_at"))
             except ValueError:
                 continue
             if task.get("done"):
@@ -362,5 +372,35 @@ def import_bundle(agent, bundle):
         if key not in known and all(isinstance(v, str) for v in key):
             if agent.near.share(*key).get("shared"):
                 counts["near"] += 1
+    # NEAR long-distance + background checks travel too, merged.
+    for attr, key in (("dates", "title"), ("movies", "title"),
+                      ("games", "name"),
+                      ("prompt_answers", "answer")):
+        existing = getattr(agent.near, attr)
+        known = {(i.get("person"), i.get(key)) for i in existing}
+        for item in near.get(attr) or []:
+            if (isinstance(item, dict)
+                    and (item.get("person"), item.get(key))
+                    not in known):
+                entry = dict(item)
+                entry["id"] = agent.near._next_id
+                agent.near._next_id += 1
+                existing.append(entry)
+                counts["near"] += 1
+    known_checks = {c.get("url") for c in agent.checks}
+    for check in near.get("checks") or []:
+        if isinstance(check, dict) and check.get("url") \
+                and check["url"] not in known_checks:
+            entry = dict(check)
+            entry["id"] = agent._id()
+            agent.checks.append(entry)
+    known_skills = {k.get("trigger") for k in agent.skills}
+    for skill in near.get("skills") or []:
+        if isinstance(skill, dict) and skill.get("trigger") \
+                and skill["trigger"] not in known_skills \
+                and skill.get("action") in agent._SKILL_ACTIONS:
+            entry = dict(skill)
+            entry["id"] = agent._id()
+            agent.skills.append(entry)
     agent.save()
     return {"imported": counts}
