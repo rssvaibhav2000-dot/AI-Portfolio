@@ -3726,7 +3726,11 @@ $("#body-profile").innerHTML = `
   <label class="switch" style="cursor:pointer"><input type="file" id="sFile" accept=".json,application/json" style="display:none">
   <span class="track"></span> bring my data in</label></div>
   <p class="muted small">One file moves your Aanvi. Nothing is erased.</p>
-  <div class="out" id="sOut"></div></div>
+  <div class="out" id="sOut"></div>
+  <h3 style="margin-top:16px">Automatic backup</h3>
+  <div class="out" id="backupOut">Checking…</div>
+  <div class="row"><button id="backupNow">Back up now</button></div>
+  <p class="muted small">Encrypted before it leaves. Download a copy every week too.</p></div>
  <div class="card"><h3>How Aanvi knows you <span>yours to change or erase</span></h3>
   <div class="out" id="personaOut">Learning…</div>
   <label>Call you</label><input id="perName" placeholder="your name">
@@ -3934,6 +3938,7 @@ $("#sExport").onclick = async () => { try{
   a.href = URL.createObjectURL(blob);
   a.download = "aanvi-sync-" + (r.bundle.profile.username || "guest") + ".json";
   a.click(); URL.revokeObjectURL(a.href);
+  try{ localStorage.setItem("aanviLastDownload", String(Date.now())); }catch(e){}
   show($("#sOut"), `Downloaded: ${r.bundle.memories.length} memories and ${r.bundle.tasks.length} tasks. Open this file on any device to continue there.`);
 }catch(e){ fail($("#sOut"), e); } };
 $("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; try{
@@ -3944,6 +3949,28 @@ $("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; 
   const s = await api("/api/state", {}); renderState(s.state);
 }catch(err){ fail($("#sOut"), err); } };
 
+async function refreshBackup(){
+  const out = $("#backupOut"); if(!out) return;
+  let last = 0;
+  try{ last = Number(localStorage.getItem("aanviLastDownload") || 0); }catch(e){}
+  const stale = !last || Date.now() - last > 7 * 24 * 3600 * 1000;
+  try{
+    const r = await api("/api/backup", {action:"status"});
+    const b = r.backup || {};
+    out.innerHTML = (b.on
+      ? `<span class="tag ok">on</span> Encrypted backup is on.` +
+        (b.last_backup_at ? ` Last saved ${esc(new Date(b.last_backup_at * 1000).toLocaleString())}.` : " It saves after changes.")
+      : `<span class="tag warn">off</span> Automatic backup is not set up on this host yet.`)
+      + (stale ? `<br><b>Please download your data.</b> Keep that file somewhere safe.` : "");
+  }catch(e){
+    out.innerHTML = stale ? "<b>Please download your data.</b> Keep that file somewhere safe." : "Backup status needs your profile.";
+  }
+}
+$("#backupNow").onclick = async () => { try{
+  const r = await api("/api/backup", {action:"now"});
+  show($("#backupOut"), r.result && r.result.ok ? "Saved. Encrypted backup is up to date." : "Backup is not set up on this host yet.");
+}catch(e){ fail($("#backupOut"), e); } };
+refreshBackup();
 $("#shareAanvi").onclick = async () => {
   const data = {title:"Aanvi", text:"My personal assistant: tap and talk.",
                 url: location.href};

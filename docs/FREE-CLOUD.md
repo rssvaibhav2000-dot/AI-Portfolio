@@ -83,7 +83,9 @@ SnapDeploy is the free host. Live link: https://aanvi-master-ac7b6.containers.sn
 Checked live: health ok, profile first, all 14 modules.
 
 The repo `Dockerfile` is the deploy unit. Keep your data file backup.
-Free hosting can sleep and may not keep local files.
+Free hosting can sleep and may not keep local files. Turn on the
+encrypted automatic backup in [BACKUP.md](BACKUP.md): one free Turso
+database, three environment values, restore on startup.
 
 ## Docker anywhere
 

@@ -316,6 +316,11 @@ Closing the app no longer wipes your day — guests included.
   - *Sync*: export one JSON file (memories, tasks, lists, ledger, NEAR)
     and import it on any other device — merge, duplicates skipped,
     nothing wiped. File-based by design; there is no cloud account.
+  - *Automatic backup*: on a host with no persistent disk, set three
+    environment values and Aanvi saves one encrypted snapshot to free
+    Turso after changes, then restores it on startup if the disk came
+    back empty. Ciphertext only leaves the server. Setup and honest
+    limits: [docs/BACKUP.md](docs/BACKUP.md).
   - *Voice*: 🎙 Speak uses the browser's speech recognition, and
     "read replies aloud" uses browser speech synthesis, in your profile
     language. Note some browsers (Chrome) process recognition on the
@@ -335,7 +340,7 @@ Closing the app no longer wipes your day — guests included.
 | Free cloud | Live on SnapDeploy free, checked |
 | Voice in/out | real, browser-native; recognition may use the browser vendor's service |
 | Local LLM | optional connector to your own Ollama/LM Studio; no model bundled |
-| Login/profile + sync | real, local profiles; sync is a file you move, no cloud |
+| Login/profile + sync | real, local profiles; sync is a file you move; optional encrypted Turso backup restores a wiped host |
 | App connectors (APPS tab) | real, read-only; your own keys/sign-in, stored locally |
 | Talk-first home, daily brief, timed reminders + snooze | real; nudges while app open, no push bundled |
 | Browser panel | real iframe browser; some sites refuse framing (use Open outside) |

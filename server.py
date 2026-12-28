@@ -27,6 +27,7 @@ no network calls out. JSON API:
                            (via Aanvi or direct use, newest first)
     GET  /manifest.webmanifest, /sw.js, /icon.svg, /health  (PWA)
     POST /api/sync         {"action": "export"|"import", "bundle": {...}}
+    POST /api/backup       {"action": "status"|"now"} encrypted backup
     POST /api/today        {}  -> overdue/due/approvals/pinned at a glance
     POST /api/search       {"query": "..."}  -> everything that matches
     POST /api/tasks        {"action": "add"|"done"|"delete", ...}
@@ -83,6 +84,7 @@ from aanvi import persona as persona_mod
 from aanvi import capabilities as capabilities_mod
 from connectors import ConnectorManager, ConnectorStore
 from brains import BrainStore
+from backup import BackupManager
 from ui import (INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS,
                 ICON_SVG, icon_png)
 
@@ -943,6 +945,17 @@ def _handle_api(agent, path, data, ctx=None):
         if action == "try":
             return manager.try_read(service, data.get("text") or "")
         raise ValueError(f"unknown connectors action {action!r}")
+    if path == "/api/backup":
+        action = _require(data, "action", str)
+        manager = ctx.get("backup")
+        if manager is None:
+            return {"backup": {"on": False}}
+        if action == "status":
+            return {"backup": manager.status()}
+        if action == "now":
+            return {"backup": manager.status(),
+                    "result": manager.backup_now()}
+        raise ValueError(f"unknown backup action {action!r}")
     if path == "/api/sync":
         action = _require(data, "action", str)
         if action == "export":
@@ -1570,7 +1583,7 @@ def _study_api(agent, data, ctx):
 
 def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 llm=None, data_dir=None, background_checks=False,
-                require_auth=None):
+                require_auth=None, backup=None):
     # Hosted beyond this device (Docker / SnapDeploy bind 0.0.0.0):
     # guest workspace is off, a profile is required for every API.
     # Local loopback keeps the easy guest try-out.
@@ -1584,6 +1597,11 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
     Guests share one agent; each logged-in profile gets its own agent
     (own GLANCE memory, tasks, lists, NEAR), so profiles never mix.
     """
+    if backup is None and data_dir:
+        backup = BackupManager.from_env(data_dir)
+    if backup is not None and data_dir:
+        # Host lost its disk: bring profiles and data back first.
+        backup.restore_if_empty()
     profiles = profiles if profiles is not None else ProfileStore(
         os.path.join(data_dir, "profiles.db") if data_dir else ":memory:")
     llm = llm if llm is not None else LocalLLM()
@@ -1944,13 +1962,17 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                             "agent_for_username": lambda u: agent_for(
                                 {"username": u}),
                             "connectors": connectors_for(profile),
-                            "brains": brains_for(profile)})
+                            "brains": brains_for(profile),
+                            "backup": backup})
             except KeyError:
                 self._send_json(404, {"error": "not found"})
                 return
             except (ValueError, TypeError) as exc:
                 self._send_json(400, {"error": str(exc)})
                 return
+            if backup is not None and data.get("action") not in (
+                    "status", "export", "me", "list", "state"):
+                backup.mark_dirty()
             self._send_json(200, result)
 
         def log_message(self, *args):
