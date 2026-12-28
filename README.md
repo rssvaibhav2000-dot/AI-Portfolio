@@ -43,6 +43,7 @@ cannot run by itself) and the always-on free route:
 ## Docs
 
 - [Home screen, browser, background checks, NEAR](docs/HOME-SCREEN-AND-BROWSER.md)
+- [Siri and Google Assistant](docs/SIRI-AND-GOOGLE-ASSISTANT.md)
 - [What Aanvi can do](docs/WHAT-AANVI-CAN-DO.md)
 - [Connect your apps](docs/CONNECT-YOUR-APPS.md)
 - [Due payments: Gmail bills + bank handoff](docs/DUE-PAYMENTS.md)
@@ -112,10 +113,20 @@ Gemini Advanced; small models are fractions of a cent per ask
 (Dec 2026 rates in the UI), Gemini/Groq/OpenRouter have free
 routes, and local Ollama stays free and private.
 **STUDY** is student / research / professor mode: upload
-PDF/DOCX/PPTX/TXT/Markdown material for a dated finish-early plan,
-interactive quizzes and timed question papers built only from that
-material (weak sections named for repair), plus language-learning
-progress beside your study. Assignments broken into steps,
+PDF/DOCX/PPTX/TXT/Markdown material for a dated finish early plan.
+Study it, then say or tap **I am done studying**. Aanvi tests you
+from that material only, scores each part, names the weak parts,
+gives a short study again plan for those parts only, then retests
+them until they are strong. Timed question papers and language
+progress sit beside it. Tap **Bring me up to date** or say it:
+Aanvi checks free public web sources for the material topic or a
+typed topic, shows **From your material** apart from **Latest from
+the web**, with source dates, links, likely changes, focus points
+and a quiz that labels each source. Assignment help does the same
+for the assignment topic and adds an outline, newer point flags
+and dated citations to check. Search snippets are leads, never
+proof or copied student work. Offline or empty search says so and
+your material flow still works. Scanned PDFs need OCR, which is not bundled. Assignments broken into steps,
 self-prep plans, spaced-repetition flashcards,
 citation formatting (APA/MLA/Chicago/Harvard) with a source log
 that never invents details, lesson plans and rubrics, and
@@ -157,7 +168,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 217 tests
+python3 -m unittest discover -s tests -v   # 277 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -191,8 +202,8 @@ Closing the app no longer wipes your day — guests included.
   approve or reject them (`approve 1`) — recorded, never executed.
 - **NEAR** (`aanvi/features.py`) — long-distance together, consent-
   gated: plan dates with both cities' times + countdown (and a
-  reminder), watch together (YouTube plays inside NEAR,
-  play/pause/seek kept in sync for both; Netflix/Prime/Hotstar
+  reminder), watch together in full screen, only the screen showing
+  (YouTube plays inside NEAR, play on one screen plays on both; Netflix/Prime/Hotstar
   and other OTT block embedding, so Aanvi syncs those by shared
   countdown + room clock while each person uses their own app —
   never a shared password), film queue with votes and tonight's
@@ -251,7 +262,7 @@ Closing the app no longer wipes your day — guests included.
 | NEAR long-distance (dates/films/games/prompt) | real, consent-gated; partner invite link joins two profiles to one NEAR; YouTube watch-together embedded + synced, OTT synced by countdown/room clock only (embedding blocked by those services) |
 | Auto-expand GROW | real proposals + sandbox dry-run + approval install; declarative skills only, no self-run code |
 | Brain connectors (Claude/ChatGPT/Gemini/Groq/OpenRouter) | real, your own key stored locally; API cost separate from subscriptions |
-| STUDY mode + background PPT/DOC prep | real; template offline, brain-enhanced with a key; no invented citations |
+| STUDY mode + background PPT/DOC prep | real; material plans, tests, latest dated web sources for study and assignments, template offline, brain enhanced with a key; snippets checked at source, no invented citations |
 | LEARN languages A1-C2 talk-teach | real phrase packs + curriculum; brain for rich any-language lessons |
 | Background scheduled checks | real, read-only public pages; no JS/login; server must be awake |
 | One-click deploy + phone install | Render button + PWA install; free tier sleeps/can lose files |
