@@ -278,6 +278,8 @@ const MODULES = [
   blurb:"One clear card with only what matters right now. Nothing else competing for attention."},
  {id:"apps", name:"APPS", tag:"connect your other apps",
   blurb:"Tap Connect, sign in with that app, done. Aanvi can then read a little of it for you — recent mail, what is coming up, your files. Nothing is sent, posted or deleted, and Disconnect removes your key from this device."},
+ {id:"learn", name:"LEARN", tag:"any language, talk and learn",
+  blurb:"Basic to expert (A1–C2), taught by talking: listen, repeat, answer out loud, get corrected gently. Built-in phrase packs for major languages; connect a brain and she teaches any language richly."},
  {id:"study", name:"STUDY", tag:"student · research · professor",
   blurb:"Assignments broken into steps, flashcards that come back when you need them, citations formatted honestly, presentations and docs prepared in the background. She helps you learn — she never writes work to submit as your own or invents a source."},
  {id:"grow", name:"GROW", tag:"she grows with you",
@@ -1666,6 +1668,153 @@ function wireWizard(a){
   });
 }
 
+/* ---------- LEARN: any language, basic to expert ---------- */
+$("#body-learn").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3>🗣 Learn by talking <span>she teaches, you speak</span></h3>
+ <div class="row" style="margin-top:0">
+  <select id="learnLang" aria-label="Language" style="max-width:200px"></select>
+  <select id="learnLevel" aria-label="Level" style="max-width:220px">
+   <option value="basic">Basic · A1</option><option value="elementary">Elementary · A2</option>
+   <option value="intermediate">Intermediate · B1</option><option value="upper">Upper · B2</option>
+   <option value="advanced">Advanced · C1</option><option value="expert">Expert · C2</option></select>
+  <select id="learnGoal" aria-label="Goal" style="max-width:180px">
+   <option>travel</option><option>work</option><option>exam</option>
+   <option>partner/family</option><option>fun</option></select>
+  <button class="primary" id="learnSetup">Start learning</button></div>
+ <p class="muted small" id="learnProgress"></p>
+ <div class="out" id="learnPath"></div></div>
+<div class="grid">
+ <div class="card"><h3>Today's lesson <span>listen · repeat · answer</span></h3>
+  <div class="row" style="margin-top:0"><select id="learnUnit" aria-label="Unit" style="flex:1"></select>
+  <button id="learnLessonGo">Open lesson</button></div>
+  <div class="out" id="learnLesson" style="margin-top:10px"></div>
+  <div class="row"><button class="primary" id="learnComplete">Lesson done ✓</button>
+  <button id="learnVocab">Add phrases to flashcards</button>
+  <button id="learnBrain">🧠 Rich lesson with my brain</button></div>
+  <div class="out" id="learnBrainOut" style="margin-top:10px"></div></div>
+ <div class="card"><h3>Talk practice <span>roleplay out loud</span></h3>
+  <label>Scenario</label><select id="roleplayPick"></select>
+  <div class="out" id="roleplayOut" style="margin-top:10px"></div>
+  <div class="row"><button class="primary" id="roleplayGo">Start roleplay</button>
+  <button id="learnTalk">🎙 Talk with Aanvi</button></div>
+  <h3 style="margin-top:16px">Find my level</h3>
+  <div class="out" id="placementOut"></div>
+  <div class="row"><button id="placementGo">Set my level from answers</button></div>
+  <p class="muted small">Honest: placement is a starting guess, phrase packs cover major languages offline, and a connected brain (PROFILE) makes any language rich. She is a practice partner, not a certified exam.</p></div>
+</div>`;
+let learnData = null, currentLesson = null;
+function speakIn(text, lang){
+  if(!("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = lang; u.rate = 0.88;
+  const voice = speechSynthesis.getVoices().find(v => v.lang && v.lang.startsWith(lang));
+  if(voice) u.voice = voice;
+  speechSynthesis.speak(u);
+}
+function renderLearn(data){
+  if(!data) return; learnData = data;
+  const state = data.learn;
+  $("#learnLang").innerHTML = data.languages.map(l =>
+    `<option value="${l.code}" ${l.code === state.language ? "selected" : ""}>${esc(l.name)}</option>`).join("");
+  $("#learnLevel").value = state.level;
+  $("#learnGoal").value = state.goal;
+  $("#learnProgress").innerHTML =
+    `🔥 ${state.streak || 0}-day streak · ⭐ ${state.xp || 0} XP · ` +
+    `${state.lessons_done || 0} lesson(s) · ~${state.words || 0} words · ` +
+    `goal: ${esc(state.goal)}`;
+  $("#learnPath").innerHTML = "<b>" + esc(data.curriculum.language) +
+    " · " + esc(data.curriculum.cefr) + "</b> — " + esc(data.curriculum.focus) +
+    "<ul class='clean'>" + data.curriculum.units.map((unit,i) =>
+      `<li>${i + 1}. <b>${esc(unit.title)}</b> <span class="muted small">${esc(unit.talk)}</span></li>`).join("") + "</ul>";
+  $("#learnUnit").innerHTML = data.curriculum.units.map((unit,i) =>
+    `<option value="${i}">${i + 1}. ${esc(unit.title)}</option>`).join("");
+  $("#roleplayPick").innerHTML = Object.entries(data.roleplays).map(([key, text]) =>
+    `<option value="${key}">${esc(key)} — ${esc(text.slice(0, 60))}…</option>`).join("");
+  $("#placementOut").innerHTML = data.placement_questions.map((q,i) =>
+    `<label class="switch" style="display:flex;margin:6px 0"><input type="checkbox" id="place-${i}"><span class="track"></span> ${esc(q)}</label>`).join("");
+}
+async function refreshLearn(){
+  try{ renderLearn(await api("/api/learn", {action:"state"})); }
+  catch(e){ fail($("#learnPath"), e); }
+}
+$("#learnSetup").onclick = async () => {
+  await api("/api/learn", {action:"setup", language:$("#learnLang").value,
+    level:$("#learnLevel").value, goal:$("#learnGoal").value});
+  refreshLearn(); openLesson();
+};
+async function openLesson(){
+  const r = await api("/api/learn", {action:"lesson",
+    unit:Number($("#learnUnit").value || 0)});
+  currentLesson = r.lesson;
+  const lang = r.lesson.code;
+  $("#learnLesson").innerHTML =
+    `<b>${esc(r.lesson.unit)}</b> <span class="muted small">${esc(r.lesson.language)} · ${esc(r.lesson.cefr)}</span>` +
+    (r.lesson.phrases.length ? "<ul class='clean'>" + r.lesson.phrases.map((p,i) =>
+      `<li><b>${esc(p.phrase)}</b><br><span class="muted small">${esc(p.meaning)} · say: ${esc(p.say)}</span>
+       <div class="row"><button class="mini" data-learn-say="${i}">🔊 Hear it</button>
+       <button class="mini" data-learn-repeat="${i}">🎙 Repeat + check</button>
+       <span class="muted small" id="learn-check-${i}"></span></div></li>`).join("") + "</ul>"
+      : "<p>" + esc(r.lesson.honest) + "</p>") +
+    `<p>${esc(r.lesson.talk_prompt)}</p>
+     <p class="muted small">Grammar bite: ${esc(r.lesson.grammar_bite)}</p>
+     <p class="muted small">${esc(r.lesson.honest)}</p>`;
+  document.querySelectorAll("[data-learn-say]").forEach(b => b.onclick = () =>
+    speakIn(currentLesson.phrases[Number(b.dataset.learnSay)].phrase, lang));
+  document.querySelectorAll("[data-learn-repeat]").forEach(b => b.onclick = () => {
+    const index = Number(b.dataset.learnRepeat);
+    const expected = currentLesson.phrases[index].phrase;
+    const out = $("#learn-check-" + index);
+    if(!SR){ out.textContent = "Mic practice needs Chrome/Edge — type it in Talk instead."; return; }
+    const rec = new SR(); rec.lang = lang; rec.interimResults = false;
+    out.textContent = "Listening…";
+    rec.onresult = async e => {
+      const said = e.results[0][0].transcript;
+      const r = await api("/api/learn", {action:"check", expected, said});
+      out.textContent = "Heard: " + said + " — " + r.check.verdict;
+    };
+    rec.onerror = () => { out.textContent = "Couldn't hear — allow microphone, try again."; };
+    rec.start();
+  });
+}
+$("#learnLessonGo").onclick = openLesson;
+$("#learnComplete").onclick = async () => {
+  const r = await api("/api/learn", {action:"complete", xp:20, words:5});
+  show($("#learnBrainOut"), "⭐ Lesson done. Streak " + r.learn.streak +
+    " day(s), " + r.learn.xp + " XP. Same time tomorrow?");
+  refreshLearn();
+};
+$("#learnVocab").onclick = async () => {
+  const r = await api("/api/learn", {action:"vocab_to_flashcards"});
+  show($("#learnBrainOut"), "Added " + r.added + " phrase(s) to STUDY flashcards.");
+};
+$("#learnBrain").onclick = async () => {
+  show($("#learnBrainOut"), "Asking your brain to teach…");
+  try{
+    const r = await api("/api/learn", {action:"brain_lesson",
+      topic: currentLesson ? currentLesson.unit : "daily conversation"});
+    show($("#learnBrainOut"), esc(r.brain_lesson.reply) +
+      `<br><span class="muted small">${esc(r.brain_lesson.brain)} · est. $${r.brain_lesson.est_cost_usd}</span>`);
+  }catch(e){ fail($("#learnBrainOut"), e); }
+};
+$("#roleplayGo").onclick = () => {
+  const scenario = $("#roleplayPick").value;
+  const text = learnData ? learnData.roleplays[scenario] : "";
+  show($("#roleplayOut"), "<b>" + esc(scenario) + ":</b> " + esc(text) +
+    "<br>Tap Talk with Aanvi and say: “Roleplay " + esc(scenario) +
+    " in " + esc(learnData ? learnData.curriculum.language : "my language") +
+    ", correct me gently.”");
+};
+$("#learnTalk").onclick = () => { select("aanvi"); $("#liveStart").click(); };
+$("#placementGo").onclick = async () => {
+  const answers = learnData.placement_questions.map((_,i) =>
+    $("#place-" + i).checked);
+  const r = await api("/api/learn", {action:"placement", answers});
+  show($("#placementOut"), "Starting level: <b>" + esc(r.placement.level) +
+    " (" + esc(r.placement.cefr) + ")</b>. " + esc(r.placement.note));
+  refreshLearn();
+};
+
 /* ---------- STUDY: student / research / professor ---------- */
 $("#body-study").innerHTML = `
 <div class="card" style="margin-bottom:16px"><h3>🎓 Study mode</h3>
@@ -2358,6 +2507,7 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
   refreshGrow().then(() => {}).catch(() => {});
   refreshBrains().catch(() => {});
   refreshStudy().catch(() => {});
+  refreshLearn().catch(() => {});
   const bootParams = new URLSearchParams(location.search);
   if(bootParams.has("talk")){
     select("aanvi");

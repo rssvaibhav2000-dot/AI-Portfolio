@@ -21,6 +21,33 @@ sleeps and can lose files; microphone needs your tap; a closed app
 cannot run by itself) and the always-on free route:
 [docs/HOME-SCREEN-AND-BROWSER.md](docs/HOME-SCREEN-AND-BROWSER.md).
 
+## Preview
+
+| | |
+|---|---|
+| ![Talk-first home](docs/preview/talk-home.svg) | ![Browser and background checks](docs/preview/browser-checks.svg) |
+| ![NEAR long-distance](docs/preview/near.svg) | ![Learn and Study](docs/preview/learn-study.svg) |
+| ![Brains and Grow](docs/preview/brains-grow.svg) | ![Apps and money checks](docs/preview/apps-money.svg) |
+
+## Try the demo (2 minutes)
+
+1. **No code:** tap the deploy button above, open your address,
+   install on your phone.
+2. **Local:** `python3 server.py`, open http://127.0.0.1:8765,
+   click **Try with sample data** (or open `/?demo`).
+3. Talk: tap **Talk to Aanvi** and say *"remind me to call mum
+   tomorrow at 5pm"*, *"daily brief"*, *"open youtube.com"*,
+   *"watch example.com every 60 minutes for tickets"*,
+   *"teach me German"*, *"I wish you could track water glasses"*.
+
+## Docs
+
+- [Home screen, browser, background checks, NEAR](docs/HOME-SCREEN-AND-BROWSER.md)
+- [Connect your apps](docs/CONNECT-YOUR-APPS.md)
+- [Offline and every device](docs/OFFLINE-AND-DEVICES.md)
+- [Free cloud, honestly](docs/FREE-CLOUD.md)
+- [CV bullets](docs/CV-BULLETS.md) · [Job search expansion](docs/JOB-SEARCH-EXPANSION.md)
+
 ## Run (for developers)
 ```bash
 git clone https://github.com/rssvaibhav2000-dot/AI-Portfolio.git
@@ -90,6 +117,11 @@ the background from a prompt —
 brain-enhanced when a brain is connected, template otherwise,
 downloadable as PPTX/DOCX/Markdown. Integrity line built in: she
 helps you learn, she will not write work to submit as your own.
+**LEARN** teaches any language basic to expert (A1-C2) by
+talking: listen, repeat with mic check and gentle correction,
+roleplays (cafe, work, doctor, debate), placement, streak/XP,
+vocab into flashcards. Built-in phrase packs for major languages
+offline; a connected brain makes any language rich.
 **APPS** connects your other apps — Gmail, Calendar, Drive, Docs,
 Outlook, Notion, GitHub, Canva, Zoom, Instagram, Facebook,
 Tailscale, DeepL, Gumroad, ChatGPT, or any app with a key. Tap
@@ -115,7 +147,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 176 tests
+python3 -m unittest discover -s tests -v   # 180 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -196,6 +228,7 @@ Closing the app no longer wipes your day — guests included.
 | Auto-expand GROW | real proposals + sandbox dry-run + approval install; declarative skills only, no self-run code |
 | Brain connectors (Claude/ChatGPT/Gemini/Groq/OpenRouter) | real, your own key stored locally; API cost separate from subscriptions |
 | STUDY mode + background PPT/DOC prep | real; template offline, brain-enhanced with a key; no invented citations |
+| LEARN languages A1-C2 talk-teach | real phrase packs + curriculum; brain for rich any-language lessons |
 | Background scheduled checks | real, read-only public pages; no JS/login; server must be awake |
 | One-click deploy + phone install | Render button + PWA install; free tier sleeps/can lose files |
 | Glasses, calls, device control | mock/roadmap, not claimed |

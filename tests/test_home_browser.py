@@ -588,3 +588,56 @@ class TestStudyPlannerQuizCalendar(unittest.TestCase):
         for marker in ("Study planner", "Quiz me", "Export calendar",
                        "Join Meet", "Sync assignments"):
             self.assertIn(marker, INDEX_HTML, marker)
+
+
+class TestLearnLanguages(unittest.TestCase):
+    def setUp(self):
+        self.agent = Aanvi()
+
+    def tearDown(self):
+        self.agent.close()
+
+    def test_any_language_levels_curriculum(self):
+        import learn as learn_mod
+        self.assertGreaterEqual(len(learn_mod.LANGUAGES), 25)
+        for level in learn_mod.LEVELS:
+            plan = learn_mod.curriculum("ja", level)
+            self.assertTrue(plan["units"])
+        lesson = learn_mod.lesson("de", "basic")
+        self.assertTrue(lesson["has_phrase_pack"])
+        thin = learn_mod.lesson("sw", "basic")
+        self.assertFalse(thin["has_phrase_pack"])
+        self.assertIn("brain", thin["honest"])
+
+    def test_talk_check_and_progress(self):
+        import learn as learn_mod
+        self.assertEqual(
+            learn_mod.check_answer("Vielen Dank", "vielen dank")
+            ["score"], 1.0)
+        self.assertLess(
+            learn_mod.check_answer("Vielen Dank", "hello")["score"],
+            0.5)
+        handle_api(self.agent, "/api/learn",
+                   {"action": "setup", "language": "es",
+                    "level": "intermediate", "goal": "work"})
+        done = handle_api(self.agent, "/api/learn",
+                          {"action": "complete"})
+        self.assertEqual(done["learn"]["streak"], 1)
+        self.assertIn("Spanish",
+                      self.agent.command("teach me spanish")["reply"])
+
+    def test_placement_and_vocab_flashcards(self):
+        placed = handle_api(self.agent, "/api/learn", {
+            "action": "placement",
+            "answers": [True, True, False, False, False, False]})
+        self.assertEqual(placed["placement"]["level"],
+                         "intermediate")
+        made = handle_api(self.agent, "/api/learn",
+                          {"action": "vocab_to_flashcards"})
+        self.assertGreater(made["added"], 0)
+        self.assertTrue(self.agent.study["flashcards"])
+
+    def test_learn_ui_markers(self):
+        for marker in ("LEARN", "Learn by talking", "roleplay",
+                       "Find my level", "Rich lesson with my brain"):
+            self.assertIn(marker, INDEX_HTML, marker)

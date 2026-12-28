@@ -176,6 +176,9 @@ class Aanvi:
                       "flashcards": [], "sources": [],
                       "citations": [], "jobs": [], "sessions": [],
                       "meet_link": ""}
+        self.learn = {"language": "es", "level": "basic",
+                      "goal": "travel", "xp": 0, "lessons_done": 0,
+                      "words": 0, "last_day": None, "streak": 0}
         self._next_id = 1
         self._load()
 
@@ -226,6 +229,10 @@ class Aanvi:
                           if isinstance(x, dict) and x.get("title")]
         self.skills = [x for x in state.get("skills", [])
                        if isinstance(x, dict) and x.get("trigger")]
+        saved_learn = state.get("learn")
+        if isinstance(saved_learn, dict):
+            self.learn.update({k: v for k, v in saved_learn.items()
+                               if k in self.learn})
         saved_study = state.get("study")
         if isinstance(saved_study, dict):
             for key in self.study:
@@ -256,7 +263,7 @@ class Aanvi:
                      "prompt_answers": self.near.prompt_answers},
             "persona": self.persona, "checks": self.checks,
             "proposals": self.proposals, "skills": self.skills,
-            "study": self.study,
+            "study": self.study, "learn": self.learn,
         }
         tmp = self.state_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
@@ -916,6 +923,24 @@ class Aanvi:
                      low) or "in the exam" in low:
             import study as study_mod
             return {"reply": study_mod.integrity_reply(stripped)}
+        learn_match = re.match(
+            r"(?:teach me|learn|practice) ([a-z ]+)$", low)
+        if learn_match:
+            import learn as learn_mod
+            wanted = learn_match[1].strip()
+            code = next((c for c, name in learn_mod.LANGUAGES
+                         if name.lower() == wanted), None)
+            if code:
+                self.learn["language"] = code
+                self.save()
+                lesson = learn_mod.lesson(
+                    code, self.learn.get("level", "basic"))
+                first = (lesson["phrases"][0]["phrase"]
+                         if lesson["phrases"] else "")
+                return {"reply": f"Let's learn "
+                                 f"{lesson['language']} together. "
+                                 f"First: {first} Open LEARN and "
+                                 "talk with me there."}
         if low.startswith("assignment "):
             title = stripped[len("assignment "):]
             body, due = parse_due(title)

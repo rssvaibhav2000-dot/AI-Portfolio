@@ -33,6 +33,9 @@ no network calls out. JSON API:
     POST /api/reminders    {"action": "list"|"add"|"snooze"|"done", ...}
     POST /api/checks       {"action": "list"|"add"|"run"|"pause"|
                             "resume"|"delete", ...}  background checks
+    POST /api/learn        {"action": "state"|"setup"|"lesson"|
+                            "check"|"complete"|"placement"|
+                            "brain_lesson", ...}
     POST /api/study        {"action": "state"|"mode"|"assignment"|
                             "flashcards"|"review"|"source"|"cite"|
                             "deck"|"jobs", ...}
@@ -519,6 +522,8 @@ def handle_api(agent, path, data, ctx=None):
                         "learned": learned,
                         "memories_used": len(memories)}
         raise ValueError(f"unknown llm action {action!r}")
+    if path == "/api/learn":
+        return _learn_api(agent, data, ctx)
     if path == "/api/study":
         return _study_api(agent, data, ctx)
     if path == "/api/brain":
@@ -595,6 +600,96 @@ def handle_upload(filename, data, threshold=10000, expected=0):
     result.update({"kind": kind,
                    "filename": os.path.basename(str(filename or ""))})
     return result
+
+
+def _learn_api(agent, data, ctx):
+    import datetime as _dt
+    import learn as learn_mod
+    action = data.get("action") or "state"
+    state = agent.learn
+    if action == "state":
+        return {"learn": state,
+                "languages": [{"code": c, "name": n}
+                              for c, n in learn_mod.LANGUAGES],
+                "levels": {k: {"cefr": v[0], "focus": v[1]}
+                           for k, v in learn_mod.LEVELS.items()},
+                "curriculum": learn_mod.curriculum(
+                    state["language"], state["level"]),
+                "placement_questions":
+                    learn_mod.PLACEMENT_QUESTIONS,
+                "roleplays": learn_mod.ROLEPLAYS}
+    if action == "setup":
+        code = _require(data, "language", str)
+        level = data.get("level") or state["level"]
+        if level not in learn_mod.LEVELS:
+            raise ValueError("unknown level")
+        state.update(language=code, level=level,
+                     goal=data.get("goal") or state["goal"])
+        agent.save()
+        return {"learn": state,
+                "curriculum": learn_mod.curriculum(code, level)}
+    if action == "lesson":
+        return {"lesson": learn_mod.lesson(
+            data.get("language") or state["language"],
+            data.get("level") or state["level"],
+            int(data.get("unit") or 0))}
+    if action == "check":
+        return {"check": learn_mod.check_answer(
+            _require(data, "expected", str),
+            data.get("said") or "")}
+    if action == "complete":
+        today = _dt.date.today()
+        last = state.get("last_day")
+        if last != today.isoformat():
+            yesterday = (today - _dt.timedelta(days=1)).isoformat()
+            state["streak"] = (state.get("streak", 0) + 1
+                               if last == yesterday else 1)
+            state["last_day"] = today.isoformat()
+        state["lessons_done"] = state.get("lessons_done", 0) + 1
+        state["xp"] = state.get("xp", 0) + int(data.get("xp") or 20)
+        state["words"] = state.get("words", 0) + int(
+            data.get("words") or 5)
+        agent.save()
+        return {"learn": state}
+    if action == "placement":
+        result = learn_mod.placement(data.get("answers") or [])
+        state["level"] = result["level"]
+        agent.save()
+        return {"placement": result, "learn": state}
+    if action == "vocab_to_flashcards":
+        lesson = learn_mod.lesson(state["language"], state["level"])
+        made = 0
+        for phrase in lesson["phrases"]:
+            agent.study["flashcards"].append({
+                "id": agent._id(),
+                "front": phrase["meaning"] + " — in "
+                         + lesson["language"] + "?",
+                "back": phrase["phrase"], "box": 1,
+                "due": _dt.date.today().isoformat(), "reviews": 0})
+            made += 1
+        agent.save()
+        return {"added": made}
+    if action == "brain_lesson":
+        brains = (ctx or {}).get("brains")
+        if not brains or not brains.active_brain()[0]:
+            raise ValueError(
+                "no brain connected — built-in lessons still work; "
+                "connect Claude/ChatGPT/Gemini in PROFILE for "
+                "rich lessons in any language")
+        name = learn_mod.language_name(state["language"])
+        result = brains.chat(
+            "You are Aanvi, a warm language teacher. Teach by "
+            "talking: short dialogue, gentle correction, one "
+            "grammar bite. Never invent exam answers.",
+            f"Teach me {name} at {state['level']} level "
+            f"({learn_mod.LEVELS[state['level']][0]}), goal: "
+            f"{state['goal']}. Topic: "
+            f"{data.get('topic') or 'daily conversation'}. "
+            "Give: 5 phrases with meanings, a 6-line dialogue I "
+            "can shadow, 3 questions to answer out loud, and one "
+            "grammar bite.")
+        return {"brain_lesson": result}
+    raise ValueError(f"unknown learn action {action!r}")
 
 
 def _study_api(agent, data, ctx):
