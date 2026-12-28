@@ -19,7 +19,11 @@ Until then, run it locally. No fake link. No card.
 Free hosting can sleep. Your profile data needs the host to keep its files.
 Read [Free cloud](docs/FREE-CLOUD.md) before you rely on a free host.
 
-## Open on your Mac
+## Open on your computer
+
+Mac, Windows or Linux. Same link. Same profile first screen.
+
+### Mac
 
 1. Open the permanent link in Safari or Chrome.
 2. Create your profile. That is the first screen.
@@ -27,7 +31,25 @@ Read [Free cloud](docs/FREE-CLOUD.md) before you rely on a free host.
 4. Chrome: Install Aanvi, if offered.
 5. Open her from the Dock. Tap Talk. Speak or type.
 
-Want her fully on your Mac instead?
+### Windows
+
+1. Open the permanent link in Chrome or Edge.
+2. Create your profile. That is the first screen.
+3. Click Install Aanvi in the address bar, if offered.
+4. Pin her to the taskbar or Start menu.
+5. Open her from there. Tap Talk. Speak or type.
+
+### Linux
+
+1. Open the permanent link in Chrome or Chromium.
+2. Create your profile. That is the first screen.
+3. Click Install Aanvi in the address bar, if offered.
+4. Pin her to your dock or app menu.
+5. Open her from there. Tap Talk. Speak or type.
+
+### Run her fully on your computer
+
+Mac and Linux:
 
 ```bash
 git clone https://github.com/rssvaibhav2000-dot/AI-Portfolio.git
@@ -35,8 +57,20 @@ cd AI-Portfolio
 python3 server.py
 ```
 
+Windows:
+
+1. Install Python from python.org.
+2. Tick Add Python to PATH while installing.
+3. Clone this repo, or download the ZIP and unzip it.
+4. Open the folder in PowerShell or Command Prompt.
+5. Run:
+
+```powershell
+py server.py
+```
+
 Then open http://127.0.0.1:8765 and create your profile.
-Keep that Terminal window open while you use her.
+Keep that window open while you use her.
 
 ## Public repo, who can change what
 
