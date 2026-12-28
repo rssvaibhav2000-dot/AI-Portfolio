@@ -133,7 +133,7 @@ class LocalLLM:
 
 _USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
 _PBKDF2_ROUNDS = 200_000
-_SESSION_TTL = 7 * 24 * 3600
+_SESSION_TTL = 90 * 24 * 3600  # stay signed in; renewed while used
 
 
 def _hash_password(password, salt=None):
@@ -141,6 +141,11 @@ def _hash_password(password, salt=None):
     digest = hashlib.pbkdf2_hmac(
         "sha256", password.encode(), salt, _PBKDF2_ROUNDS)
     return salt.hex(), digest.hex()
+
+
+def normalize_username(username):
+    """Usernames are not case sensitive: Vaibhav and vaibhav are one profile."""
+    return username.strip().lower() if isinstance(username, str) else username
 
 
 class ProfileStore:
@@ -182,12 +187,18 @@ class ProfileStore:
                 "language": row["language"]}
 
     def register(self, username, password, display_name="", language="en"):
+        username = normalize_username(username)
         if not isinstance(username, str) or not _USERNAME.match(username):
             raise ValueError("username: 3-32 letters, digits, _ . -")
         if not isinstance(password, str) or len(password) < 8:
             raise ValueError("password must be at least 8 characters")
         salt, digest = _hash_password(password)
         with self._lock:
+            existing = self.db.execute(
+                "SELECT username FROM profiles "
+                "WHERE lower(username) = ?", (username,)).fetchone()
+            if existing is not None:
+                raise ValueError("username already taken")
             try:
                 self.db.execute(
                     "INSERT INTO profiles(username, display_name, language,"
@@ -202,24 +213,35 @@ class ProfileStore:
     def login(self, username, password):
         if not isinstance(username, str) or not isinstance(password, str):
             raise ValueError("username and password are required")
+        username = normalize_username(username)
         with self._lock:
+            # lower() also finds profiles created before usernames were
+            # normalised, e.g. registered as Vaibhav, logging in vaibhav.
             row = self.db.execute(
-                "SELECT * FROM profiles WHERE username = ?",
+                "SELECT * FROM profiles WHERE lower(username) = ?",
                 (username,)).fetchone()
             if row is None:
                 _hash_password(password)  # keep timing roughly uniform
-                raise ValueError("wrong username or password")
+                raise ValueError(
+                    "profile not found: check the username, or create "
+                    "a profile. If this host was redeployed without "
+                    "automatic backup, the old profile may be gone")
             _, digest = _hash_password(
                 password, bytes.fromhex(row["salt"]))
             if not hmac.compare_digest(digest, row["digest"]):
-                raise ValueError("wrong username or password")
+                raise ValueError(
+                    "wrong password for that profile: check caps lock "
+                    "and try again")
             token = secrets.token_urlsafe(32)
+            expires = time.time() + _SESSION_TTL
             self.db.execute(
                 "INSERT INTO sessions VALUES(?,?,?)",
-                (hashlib.sha256(token.encode()).hexdigest(), username,
-                 time.time() + _SESSION_TTL))
+                (hashlib.sha256(token.encode()).hexdigest(),
+                 row["username"], expires))
             self.db.commit()
-            return {"token": token, "profile": self._public(row)}
+            return {"token": token, "profile": self._public(row),
+                    "session_days": _SESSION_TTL // 86400,
+                    "session_expires": expires}
 
     def profile_for_token(self, token):
         if not token or not isinstance(token, str):
@@ -227,11 +249,22 @@ class ProfileStore:
         token_hash = hashlib.sha256(token.encode()).hexdigest()
         with self._lock:
             row = self.db.execute(
-                "SELECT p.* FROM sessions s JOIN profiles p"
+                "SELECT p.*, s.expires AS session_expires "
+                "FROM sessions s JOIN profiles p"
                 " ON p.username = s.username"
                 " WHERE s.token_hash = ? AND s.expires > ?",
                 (token_hash, time.time())).fetchone()
-            return self._public(row) if row else None
+            if row is None:
+                return None
+            # Sliding stay-signed-in: active use renews the 90 days, so
+            # a redeploy or a quiet month does not force a fresh login
+            # while the profile itself still exists.
+            if row["session_expires"] - time.time() < _SESSION_TTL / 2:
+                self.db.execute(
+                    "UPDATE sessions SET expires = ? WHERE token_hash = ?",
+                    (time.time() + _SESSION_TTL, token_hash))
+                self.db.commit()
+            return self._public(row)
 
     def logout(self, token):
         if token:
@@ -243,9 +276,10 @@ class ProfileStore:
         return {"logged_out": True}
 
     def update_profile(self, username, display_name=None, language=None):
+        username = normalize_username(username)
         with self._lock:
             row = self.db.execute(
-                "SELECT * FROM profiles WHERE username = ?",
+                "SELECT * FROM profiles WHERE lower(username) = ?",
                 (username,)).fetchone()
             if row is None:
                 raise ValueError("unknown profile")
@@ -255,10 +289,10 @@ class ProfileStore:
                 (row["display_name"] if display_name is None
                  else str(display_name)[:80],
                  row["language"] if language is None
-                 else str(language)[:16], username))
+                 else str(language)[:16], row["username"]))
             self.db.commit()
             row = self.db.execute(
-                "SELECT * FROM profiles WHERE username = ?",
+                "SELECT * FROM profiles WHERE lower(username) = ?",
                 (username,)).fetchone()
             return self._public(row)
 

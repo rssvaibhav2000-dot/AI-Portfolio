@@ -288,7 +288,7 @@ class FileStore:
 # ------------------------------------------------------------- manager
 
 class BackupManager:
-    def __init__(self, store, passphrase, data_dir, debounce=20):
+    def __init__(self, store, passphrase, data_dir, debounce=5):
         self.store = store
         self.passphrase = passphrase
         self.data_dir = data_dir

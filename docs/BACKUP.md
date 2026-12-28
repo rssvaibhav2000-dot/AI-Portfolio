@@ -56,8 +56,15 @@ free account from the operator and no action from users.
 8. Open Aanvi, log in, PROFILE, Automatic backup should say on.
    Tap **Back up now** once. That first save proves the route.
 
-After that it is automatic: changes trigger a debounced save, and a
+After that it is automatic: profile creation and login save
+immediately, other changes trigger a short debounced save, and a
 restart with an empty disk restores profiles before login opens.
+
+**Before any redeploy:** check PROFILE, Automatic backup says on
+and tap **Back up now**. If it says off, a redeploy can erase every
+profile on that host. A profile already lost that way, with no
+backup and no downloaded data file, cannot be recovered. Creating
+the same username again makes a new empty profile.
 
 ## Self hosted alternative
 

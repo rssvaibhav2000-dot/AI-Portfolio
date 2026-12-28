@@ -313,13 +313,22 @@ Closing the app no longer wipes your day — guests included.
     On a hosted link guest use is off at the server, not only on screen:
     a profile is required for every API, with login try limits, secure
     cookie on HTTPS, cross site post block and safety headers.
+    Usernames are not case sensitive, only the username can be
+    remembered on your device (never the password), and you stay
+    signed in for 90 days, renewed while you use Aanvi. Login says
+    plainly whether the profile was not found or the password was
+    wrong.
   - *Sync*: export one JSON file (memories, tasks, lists, ledger, NEAR)
     and import it on any other device — merge, duplicates skipped,
     nothing wiped. File-based by design; there is no cloud account.
   - *Automatic backup*: on a host with no persistent disk, set three
     environment values and Aanvi saves one encrypted snapshot to free
     Turso after changes, then restores it on startup if the disk came
-    back empty. Ciphertext only leaves the server. Setup and honest
+    back empty. Profile creation and login save immediately, not
+    after a delay a redeploy could beat. Without this setup a free
+    host redeploy can erase profiles, and Aanvi warns about that in
+    PROFILE instead of pretending otherwise. Ciphertext only leaves
+    the server. Setup and honest
     limits: [docs/BACKUP.md](docs/BACKUP.md).
   - *Voice*: 🎙 Talk asks for microphone permission on your tap.
     iPhone records and transcribes with your connected Groq, OpenAI

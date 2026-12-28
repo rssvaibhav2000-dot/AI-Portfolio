@@ -815,7 +815,11 @@ def _handle_api(agent, path, data, ctx=None):
                     if provider else None)
                 if provider:
                     llm_status["available"] = True
+            backup = ctx.get("backup")
             return {"profile": ctx.get("profile"),
+                    "require_auth": bool(ctx.get("require_auth")),
+                    "backup": (backup.status() if backup
+                               else {"on": False}),
                     "llm": llm_status}
         if action == "update":
             if not ctx.get("profile"):
@@ -950,7 +954,15 @@ def _handle_api(agent, path, data, ctx=None):
         action = _require(data, "action", str)
         manager = ctx.get("backup")
         if manager is None:
-            return {"backup": {"on": False}}
+            return {"backup": {"on": False,
+                    "warning": ("Automatic backup is off. On a free "
+                                "host a redeploy or restart can erase "
+                                "profiles. The operator should set "
+                                "Turso backup in the host environment "
+                                "before redeploying."),
+                    "operator_env": ["AANVI_BACKUP_KEY",
+                                     "TURSO_DATABASE_URL",
+                                     "TURSO_AUTH_TOKEN"]}}
         if action == "status":
             return {"backup": manager.status()}
         if action == "now":
@@ -1696,7 +1708,7 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                     secure = ("; Secure" if self.headers.get(
                         "X-Forwarded-Proto", "") == "https" else "")
                     cookie = (f"aanvi_session={token}; HttpOnly; "
-                              "SameSite=Lax; Path=/; Max-Age=604800"
+                              "SameSite=Lax; Path=/; Max-Age=7776000"
                               + secure)
                 elif payload.pop("_clear_cookie", None):
                     cookie = ("aanvi_session=; HttpOnly; SameSite=Lax; "
@@ -1973,6 +1985,7 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                                 {"username": u}),
                             "connectors": connectors_for(profile),
                             "brains": brains_for(profile),
+                            "require_auth": require_auth,
                             "backup": backup})
             except KeyError:
                 self._send_json(404, {"error": "not found"})
@@ -1982,7 +1995,24 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
                 return
             if backup is not None and data.get("action") not in (
                     "status", "export", "me", "list", "state"):
-                backup.mark_dirty()
+                if path == "/api/auth" and data.get("action") in (
+                        "register", "login", "update"):
+                    # Profile first: save now, not after a debounce a
+                    # redeploy could beat. Failure is reported, the
+                    # login itself still stands on this host.
+                    saved = backup.backup_now()
+                    if isinstance(result, dict):
+                        result["backup"] = {
+                            **backup.status(), "saved_now": saved["ok"]}
+                else:
+                    backup.mark_dirty()
+            elif path == "/api/auth" and data.get("action") in (
+                    "register", "login") and isinstance(result, dict):
+                result["backup"] = {"on": False,
+                    "warning": ("Automatic backup is off on this "
+                                "host: a redeploy can erase this "
+                                "profile. Download your data and ask "
+                                "the operator to set up Turso backup.")}
             self._send_json(200, result)
 
         def log_message(self, *args):

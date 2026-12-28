@@ -564,7 +564,9 @@ pre,iframe,img,video{max-width:100%}
    <input id="oName" autocomplete="name" placeholder="Your name">
   </div>
   <label for="oUser">Username</label>
-  <input id="oUser" autocomplete="username" placeholder="username">
+  <input id="oUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="username">
+  <label class="switch"><input type="checkbox" id="oRemember" checked><span class="track"></span> Remember my username on this device</label>
+  <p class="muted small">Only the username is remembered. Never your password. Signed in 90 days.</p>
   <label for="oPass">Password (8+ characters)</label>
   <input id="oPass" type="password" autocomplete="new-password">
   <div id="onboardPrefs">
@@ -782,6 +784,10 @@ function select(id){
   document.querySelectorAll(".panel").forEach(p => p.classList.toggle("active", p.id === "panel-" + id));
   history.replaceState(null, "", "#" + id);
   if(typeof loadHistory === "function") loadHistory();
+  /* PROFILE must never show stale guest state after login: entering
+     it re-checks the session and reloads Her brain and backup. */
+  if(id === "profile" && typeof refreshProfile === "function")
+    refreshProfile().catch(() => {});
 }
 
 
@@ -3856,7 +3862,8 @@ $("#growWish").addEventListener("keydown", e => { if(e.key === "Enter") $("#grow
 $("#body-profile").innerHTML = `
 <div class="grid">
  <div class="card"><h3>Your profile <span>private, only on this device</span></h3>
-  <label>Username</label><input id="pUser" autocomplete="username" placeholder="username">
+  <label>Username</label><input id="pUser" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="username">
+  <label class="switch"><input type="checkbox" id="pRemember" checked><span class="track"></span> Remember my username on this device</label>
   <label>Password (8+ characters)</label><input id="pPass" type="password" autocomplete="current-password">
   <label>Display name</label><input id="pName" placeholder="Your name">
   <label>Your language</label>
@@ -3960,6 +3967,19 @@ function onboardChoice(){ try{ return localStorage.getItem("aanvi-onboarding"); 
 function setOnboardChoice(v){ try{
   if(v) localStorage.setItem("aanvi-onboarding", v);
   else localStorage.removeItem("aanvi-onboarding"); }catch(e){} }
+function rememberedUsername(){ try{ return localStorage.getItem("aanvi-username") || ""; }catch(e){ return ""; } }
+function rememberUsername(username, keep){
+  /* Username only, on this device only. Password is never stored. */
+  try{
+    if(keep && username) localStorage.setItem("aanvi-username", username);
+    else if(!keep) localStorage.removeItem("aanvi-username");
+  }catch(e){}
+}
+function prefillUsername(){
+  const saved = rememberedUsername();
+  if(saved){ if(!$("#oUser").value) $("#oUser").value = saved;
+             if(!$("#pUser").value) $("#pUser").value = saved; }
+}
 function showOnboarding(){
   const el = $("#onboarding"); if(!el) return;
   el.hidden = false;
@@ -3970,11 +3990,16 @@ function showOnboarding(){
 }
 function hideOnboarding(){ const el = $("#onboarding"); if(el) el.hidden = true; }
 function onboardGate(profile){
-  /* Demo previews skip; a logged in profile always skips; guest skips only
-     after explicitly choosing it. Everyone else creates/logs in first. */
+  /* Demo previews skip; a logged in profile always skips. A saved
+     "profile" choice with no live session is stale (host redeployed
+     or session ended): show log in again, never a fake guest home.
+     On a hosted address guest is not allowed at all. */
   if(new URLSearchParams(location.search).has("demo")){ hideOnboarding(); return; }
   if(profile){ setOnboardChoice("profile"); hideOnboarding(); return; }
+  prefillUsername();
+  if(window.__requireAuth){ setOnboardMode("login"); showOnboarding(); return; }
   if(onboardChoice() === "guest"){ hideOnboarding(); return; }
+  if(onboardChoice() === "profile") setOnboardMode("login");
   showOnboarding();
 }
 function setOnboardMode(mode){
@@ -3999,7 +4024,7 @@ $("#oGuest").onclick = async () => {
   if(s) renderState(s.state);
 };
 async function onboardSubmit(){
-  const username = $("#oUser").value.trim();
+  const username = $("#oUser").value.trim().toLowerCase();
   const password = $("#oPass").value;
   if(!/^[A-Za-z0-9_.-]{3,32}$/.test(username)){
     show($("#oOut"), '<span class="err">Use 3 to 32 letters, numbers, dots or underscores.</span>');
@@ -4017,6 +4042,8 @@ async function onboardSubmit(){
     const r = await api("/api/auth", {action:onboardMode, username, password,
       display_name:display, language:$("#oLang").value});
     $("#oPass").value = "";
+    rememberUsername(r.profile.username, $("#oRemember").checked);
+    $("#pUser").value = r.profile.username;
     setOnboardChoice("profile"); hideOnboarding();
     if(creating){
       /* She knows your name and tone from day one: editable in PROFILE. */
@@ -4028,7 +4055,8 @@ async function onboardSubmit(){
     if(s) renderState(s.state);
     nearTimeline().catch(() => {}); loadBrief(false).catch(() => {});
     select("today");
-    show($("#pOut"), `Welcome${creating ? "" : " back"}, <b>${esc(r.profile.display_name || r.profile.username)}</b>. This space is yours alone.`);
+    show($("#pOut"), `Welcome${creating ? "" : " back"}, <b>${esc(r.profile.display_name || r.profile.username)}</b>. This space is yours alone.` +
+      (r.backup && !r.backup.on ? `<br><span class="err">${esc(r.backup.warning || "Automatic backup is off on this host.")}</span>` : ""));
   }catch(e){ fail($("#oOut"), e); }
   finally{ $("#oSubmit").disabled = false; }
 }
@@ -4040,10 +4068,15 @@ async function refreshProfile(){
   try{
     const r = await api("/api/auth", {action:"me"});
     window.__profile = r.profile;
+    window.__requireAuth = !!r.require_auth;
+    window.__backup = r.backup || null;
     onboardGate(r.profile);
     document.documentElement.lang = (r.profile && r.profile.language) || "en";
-    if(r.profile){ $("#pName").value = r.profile.display_name || "";
+    if(r.profile){ $("#pUser").value = r.profile.username;
+      $("#oUser").value = r.profile.username;
+      $("#pName").value = r.profile.display_name || "";
       $("#pLang").value = r.profile.language || "en"; }
+    else prefillUsername();
     $("#profilePill").textContent = r.profile
       ? "👤 " + (r.profile.display_name || r.profile.username) : "guest";
     $("#llmPill").innerHTML = r.llm.available
@@ -4055,23 +4088,36 @@ async function refreshProfile(){
     show($("#llmOut"), r.llm.available
       ? `<span class="tag ok">on</span> Smarter answers are ready${r.llm.model_ready ? "" : ": one small download still needed (see below)"}.`
       : `<span class="tag warn">off</span> Aanvi still works: answers come from what she remembers.`);
+    /* Session state reaches every PROFILE card, every time. This is
+       what clears a stale "Please log in first" in Her brain after
+       logging in, and clears connected brains after logging out. */
+    if(typeof refreshBrains === "function") refreshBrains().catch(() => {});
+    if(typeof refreshBackup === "function") refreshBackup().catch(() => {});
+    if(typeof refreshPersona === "function") refreshPersona().catch(() => {});
     return r;
   }catch(e){ fail($("#pOut"), e); }
 }
 async function auth(action){
   try{
-    const r = await api("/api/auth", {action, username:$("#pUser").value,
+    const r = await api("/api/auth", {action,
+      username:$("#pUser").value.trim().toLowerCase(),
       password:$("#pPass").value, display_name:$("#pName").value,
       language:$("#pLang").value});
     $("#pPass").value = "";
+    rememberUsername(r.profile.username, $("#pRemember").checked);
+    $("#oUser").value = r.profile.username;
     setOnboardChoice("profile"); hideOnboarding();
     await refreshProfile();
     const s = await api("/api/state", {}); renderState(s.state);
     nearTimeline().catch(() => {});
-    show($("#pOut"), `Welcome, <b>${esc(r.profile.display_name || r.profile.username)}</b>. This space is yours alone.`);
+    show($("#pOut"), `Welcome, <b>${esc(r.profile.display_name || r.profile.username)}</b>. This space is yours alone.` +
+      (r.backup && !r.backup.on ? `<br><span class="err">${esc(r.backup.warning || "Automatic backup is off on this host.")}</span>` : ""));
   }catch(e){ fail($("#pOut"), e); }
 }
 $("#pLogin").onclick = () => auth("login");
+["pUser", "pPass"].forEach(id => $("#" + id).addEventListener("keydown",
+  e => { if(e.key === "Enter") auth("login"); }));
+prefillUsername();
 $("#pRegister").onclick = () => auth("register");
 $("#pSave").onclick = async () => { try{
   const r = await api("/api/auth", {action:"update",
@@ -4080,7 +4126,9 @@ $("#pSave").onclick = async () => { try{
   show($("#pOut"), "Saved. This page now speaks your language where it can.");
 }catch(e){ fail($("#pOut"), e); } };
 $("#pLogout").onclick = async () => { await api("/api/auth", {action:"logout"});
-  setOnboardChoice(null); setOnboardMode("login");
+  window.__profile = null; $("#brainGrid").innerHTML = "";
+  show($("#brainOut"), "Log in to connect Her brain.");
+  setOnboardChoice(null); setOnboardMode("login"); prefillUsername();
   await refreshProfile(); const s = await api("/api/state", {}); renderState(s.state); };
 $("#sExport").onclick = async () => { try{
   const r = await api("/api/sync", {action:"export"});
@@ -4111,10 +4159,13 @@ async function refreshBackup(){
     out.innerHTML = (b.on
       ? `<span class="tag ok">on</span> Encrypted backup is on.` +
         (b.last_backup_at ? ` Last saved ${esc(new Date(b.last_backup_at * 1000).toLocaleString())}.` : " It saves after changes.")
-      : `<span class="tag warn">off</span> Automatic backup is not set up on this host yet.`)
+      : `<span class="tag warn">off</span> <b>Automatic backup is off.</b> On this free host, a redeploy or restart can erase profiles and everything in them.` +
+        `<details><summary>Operator setup, about 5 minutes</summary><p class="muted small">Create a free Turso database: aanvi-backup.</p><p class="muted small">In SnapDeploy environment set <span class="mono">AANVI_BACKUP_KEY</span>,</p><p class="muted small"><span class="mono">TURSO_DATABASE_URL</span> and <span class="mono">TURSO_AUTH_TOKEN</span>.</p><p class="muted small">Never paste those values in this app or in chat.</p><p class="muted small">Redeploy same container. Log in. Tap Back up now.</p><p class="muted small">Full guide: docs/BACKUP.md in the repo.</p></details>`)
       + (stale ? `<br><b>Please download your data.</b> Keep that file somewhere safe.` : "");
   }catch(e){
-    out.innerHTML = stale ? "<b>Please download your data.</b> Keep that file somewhere safe." : "Backup status needs your profile.";
+    out.innerHTML = window.__profile
+      ? (stale ? "<b>Please download your data.</b> Keep that file somewhere safe." : "Backup status needs your profile.")
+      : "Log in first. Backup status shows here after login.";
   }
 }
 $("#backupNow").onclick = async () => { try{
@@ -4183,7 +4234,11 @@ async function refreshBrains(){
         refreshBrains();
       }catch(e){ fail($("#brainOut"), e); }
     });
-  }catch(e){ fail($("#brainOut"), e); }
+  }catch(e){
+    $("#brainGrid").innerHTML = "";
+    if(window.__profile) fail($("#brainOut"), e);
+    else show($("#brainOut"), "Log in above first. Then Her brain opens here, no refresh needed.");
+  }
 }
 $("#brainSettings").onclick = async () => {
   try{
@@ -4210,7 +4265,10 @@ async function refreshPersona(){
       "You've talked " + p.interactions + " time" + (p.interactions === 1 ? "" : "s") +
       (p.first_seen ? " since " + esc(p.first_seen) : "") + "." +
       (p.learned.length ? "<br>Learned: " + esc(p.learned.join("; ")) + "." : ""));
-  }catch(e){ fail($("#personaOut"), e); }
+  }catch(e){
+    if(window.__profile) fail($("#personaOut"), e);
+    else show($("#personaOut"), "Log in first. Then she learns how you like things.");
+  }
 }
 $("#perSave").onclick = async () => { try{
   await api("/api/persona", {action:"set", name:$("#perName").value,
