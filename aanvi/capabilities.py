@@ -332,8 +332,10 @@ MODULES = [
                    "answers if you want them, and everything portable to "
                    "every device you own.",
         "can": [
-            "Your own profile with its own memory, tasks and NEAR; "
-            "guest mode works too",
+            "First open asks you to create your profile (or log in) "
+            "before the homepage — your own memory, tasks and NEAR, "
+            "separate from everyone else; guest is an explicit choice, "
+            "and its space is shared on that Aanvi",
             "Connect a brain behind Aanvi: Claude, ChatGPT, Gemini, "
             "Groq or OpenRouter with your own key, memory-sharing "
             "toggle, cost per ask and a daily cap",

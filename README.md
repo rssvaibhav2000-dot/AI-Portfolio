@@ -201,10 +201,14 @@ Closing the app no longer wipes your day — guests included.
     (LM Studio: `AANVI_LLM_KIND=openai AANVI_LLM_URL=http://127.0.0.1:1234`),
     grounded in your GLANCE memories. Localhost URLs only, no key, no
     cloud; without a model it falls back to memory recall and says so.
-  - *Login/profile*: create a local profile (password PBKDF2-hashed,
-    session cookie HttpOnly); each profile gets its own memory, tasks,
-    lists and NEAR, persisted under `./data/` (`AANVI_DATA_DIR`).
-    Guest mode still works with no login.
+  - *Login/profile*: first open asks you to create your profile (or log
+    in) before the homepage — name, username, password (PBKDF2-hashed,
+    session cookie HttpOnly), language and tone, so she knows you from
+    day one. Each profile gets its own memory, tasks, lists and NEAR,
+    persisted under `./data/` (`AANVI_DATA_DIR`). Continuing as guest is
+    an explicit choice on that screen; the guest space is shared on that
+    Aanvi, so a profile is the private route. Returning profiles and
+    chosen guests go straight in; logging out brings the screen back.
   - *Sync*: export one JSON file (memories, tasks, lists, ledger, NEAR)
     and import it on any other device — merge, duplicates skipped,
     nothing wiped. File-based by design; there is no cloud account.

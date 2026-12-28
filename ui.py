@@ -240,11 +240,79 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .cap-card ul{margin:8px 0;padding-left:18px}
 .cap-card li{margin:4px 0}
 .cap-card .limit{color:var(--muted);font-size:12.5px}
+/* first-open onboarding: profile before homepage */
+.onboarding{position:fixed;inset:0;z-index:60;display:grid;place-items:center;
+ padding:18px;overflow:auto;
+ background:radial-gradient(900px 520px at 85% -10%,rgba(125,180,255,.35),transparent 60%),
+ radial-gradient(760px 480px at -10% 110%,rgba(177,140,255,.30),transparent 60%),
+ rgba(7,10,18,.94);backdrop-filter:blur(18px)}
+.onboarding[hidden]{display:none}
+.onboard-card{width:min(540px,100%);border-radius:28px;padding:30px 30px 24px;
+ background:linear-gradient(165deg,rgba(34,44,74,.96),rgba(16,21,38,.97));
+ border:1px solid rgba(140,165,255,.28);
+ box-shadow:0 34px 90px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.10)}
+.onboard-head{display:flex;gap:16px;align-items:center}
+.onboard-head .orb{width:72px;height:72px}
+.onboard-card h2{margin:0;font-size:27px;letter-spacing:.3px}
+.onboard-card .lede{color:var(--muted);margin:6px 0 4px}
+.onboard-card .primary{width:100%;padding:14px;font-size:16px;margin-top:16px}
+.onboard-alt{width:100%;margin-top:10px;padding:12px}
+.onboard-guest{width:100%;margin-top:8px;background:transparent;border-color:transparent;color:var(--muted)}
+.onboard-guest:hover{color:var(--text)}
+.onboard-note{color:var(--muted);font-size:12.5px;margin:12px 0 0;text-align:center}
+.onboard-out{margin-top:12px}
+.onboard-out:empty{display:none}
+@media(max-width:560px){.onboard-card{padding:24px 20px 18px}.onboard-head .orb{width:56px;height:56px}
+ .onboard-card h2{font-size:23px}}
 
 </style>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<!-- First open: make it yours before the homepage. Returning profiles and
+     people who explicitly chose guest skip straight in (checked below). -->
+<section class="onboarding" id="onboarding" role="dialog" aria-modal="true"
+ aria-labelledby="onboardTitle">
+ <div class="onboard-card">
+  <div class="onboard-head"><div class="orb" aria-hidden="true"></div>
+   <div><h2 id="onboardTitle">Hi, I'm Aanvi.</h2>
+   <p class="lede" id="onboardLede">Before we start, make this space yours —
+   your own memory, tasks and day, kept separate from everyone else's.
+   It takes under a minute, and it stays private.</p></div></div>
+  <div id="onboardCreateFields">
+   <label for="oName">What should Aanvi call you?</label>
+   <input id="oName" autocomplete="name" placeholder="Your name">
+  </div>
+  <label for="oUser">Username</label>
+  <input id="oUser" autocomplete="username" placeholder="your-username">
+  <label for="oPass">Password (8+ characters)</label>
+  <input id="oPass" type="password" autocomplete="new-password">
+  <div id="onboardPrefs">
+   <label for="oLang">Your language</label>
+   <select id="oLang"><option value="en">English</option><option value="te">Telugu</option>
+   <option value="hi">Hindi</option><option value="ne">Nepali</option><option value="de">German</option></select>
+   <label for="oTone">How should she talk to you?</label>
+   <select id="oTone"><option value="warm">Warm</option><option value="playful">Playful</option>
+   <option value="calm">Calm</option><option value="direct">Direct</option></select>
+  </div>
+  <button class="primary" id="oSubmit">Create my profile</button>
+  <button class="onboard-alt" id="oToggle">I already have a profile — log in</button>
+  <button class="onboard-guest" id="oGuest">Continue as guest</button>
+  <p class="onboard-note">Guest space is shared on this Aanvi — anyone with
+  this address can see it. A profile keeps yours separate, and she learns
+  how <i>you</i> like things from day one.</p>
+  <div class="out onboard-out" id="oOut" role="status" aria-live="polite"></div>
+ </div>
+</section>
+<script>
+/* No flash for returning users: a saved profile/guest choice (or the demo
+   preview) goes straight to the homepage; first open stays here. */
+try{
+  if(localStorage.getItem("aanvi-onboarding") ||
+     new URLSearchParams(location.search).has("demo"))
+    document.getElementById("onboarding").hidden = true;
+}catch(e){}
+</script>
 <header>
   <div class="logo">A</div>
   <div>
@@ -2404,9 +2472,9 @@ $("#growWish").addEventListener("keydown", e => { if(e.key === "Enter") $("#grow
 $("#body-profile").innerHTML = `
 <div class="grid">
  <div class="card"><h3>Your profile <span>private, only on this device</span></h3>
-  <label>Username</label><input id="pUser" autocomplete="username" placeholder="vaibhav">
+  <label>Username</label><input id="pUser" autocomplete="username" placeholder="your-username">
   <label>Password (8+ characters)</label><input id="pPass" type="password" autocomplete="current-password">
-  <label>Display name</label><input id="pName" placeholder="Vaibhav">
+  <label>Display name</label><input id="pName" placeholder="Your name">
   <label>Your language</label>
   <select id="pLang"><option value="en">English</option><option value="te">Telugu</option>
   <option value="hi">Hindi</option><option value="ne">Nepali</option><option value="de">German</option></select>
@@ -2492,10 +2560,92 @@ $("#body-profile").innerHTML = `
   <b>docs/OFFLINE-AND-DEVICES.md</b> and <b>docs/FREE-CLOUD.md</b> in the repo —
   free options, honest limits, no premium anything.</p></div>
 </div>`;
+/* ---------- first-open onboarding: profile before homepage ---------- */
+let onboardMode = "register";
+function onboardChoice(){ try{ return localStorage.getItem("aanvi-onboarding"); }
+  catch(e){ return null; } }
+function setOnboardChoice(v){ try{
+  if(v) localStorage.setItem("aanvi-onboarding", v);
+  else localStorage.removeItem("aanvi-onboarding"); }catch(e){} }
+function showOnboarding(){
+  const el = $("#onboarding"); if(!el) return;
+  el.hidden = false;
+  const first = onboardMode === "register" ? $("#oName") : $("#oUser");
+  if(first) setTimeout(() => first.focus(), 60);
+}
+function hideOnboarding(){ const el = $("#onboarding"); if(el) el.hidden = true; }
+function onboardGate(profile){
+  /* Demo previews skip; a logged-in profile always skips; guest skips only
+     after explicitly choosing it. Everyone else creates/logs in first. */
+  if(new URLSearchParams(location.search).has("demo")){ hideOnboarding(); return; }
+  if(profile){ setOnboardChoice("profile"); hideOnboarding(); return; }
+  if(onboardChoice() === "guest"){ hideOnboarding(); return; }
+  showOnboarding();
+}
+function setOnboardMode(mode){
+  onboardMode = mode;
+  const creating = mode === "register";
+  $("#onboardCreateFields").hidden = !creating;
+  $("#onboardPrefs").hidden = !creating;
+  $("#oPass").autocomplete = creating ? "new-password" : "current-password";
+  $("#onboardTitle").textContent = creating ? "Hi, I'm Aanvi." : "Welcome back.";
+  $("#onboardLede").textContent = creating
+    ? "Before we start, make this space yours — your own memory, tasks and day, kept separate from everyone else's. It takes under a minute, and it stays private."
+    : "Log in and your own space is right where you left it.";
+  $("#oSubmit").textContent = creating ? "Create my profile" : "Log in";
+  $("#oToggle").textContent = creating
+    ? "I already have a profile — log in" : "New here — create my profile";
+}
+$("#oToggle").onclick = () =>
+  setOnboardMode(onboardMode === "register" ? "login" : "register");
+$("#oGuest").onclick = async () => {
+  setOnboardChoice("guest"); hideOnboarding(); select("today");
+  const s = await api("/api/state", {}).catch(() => null);
+  if(s) renderState(s.state);
+};
+async function onboardSubmit(){
+  const username = $("#oUser").value.trim();
+  const password = $("#oPass").value;
+  if(!/^[A-Za-z0-9_.-]{3,32}$/.test(username)){
+    show($("#oOut"), '<span class="err">Pick a username with 3–32 letters, numbers, dots, dashes or underscores.</span>');
+    $("#oUser").focus(); return;
+  }
+  if(password.length < 8){
+    show($("#oOut"), '<span class="err">Your password needs at least 8 characters.</span>');
+    $("#oPass").focus(); return;
+  }
+  const creating = onboardMode === "register";
+  const display = $("#oName").value.trim() || username;
+  $("#oSubmit").disabled = true;
+  show($("#oOut"), creating ? "Creating your space…" : "Logging you in…");
+  try{
+    const r = await api("/api/auth", {action:onboardMode, username, password,
+      display_name:display, language:$("#oLang").value});
+    $("#oPass").value = "";
+    setOnboardChoice("profile"); hideOnboarding();
+    if(creating){
+      /* She knows your name and tone from day one — editable in PROFILE. */
+      await api("/api/persona", {action:"set", name:display,
+        tone:$("#oTone").value}).catch(() => {});
+    }
+    await refreshProfile(); refreshPersona();
+    const s = await api("/api/state", {}).catch(() => null);
+    if(s) renderState(s.state);
+    nearTimeline().catch(() => {}); loadBrief(false).catch(() => {});
+    select("today");
+    show($("#pOut"), `Welcome${creating ? "" : " back"}, <b>${esc(r.profile.display_name || r.profile.username)}</b>. This space is yours alone.`);
+  }catch(e){ fail($("#oOut"), e); }
+  finally{ $("#oSubmit").disabled = false; }
+}
+$("#oSubmit").onclick = onboardSubmit;
+["oName", "oUser", "oPass"].forEach(id =>
+  $("#" + id).addEventListener("keydown", e => {
+    if(e.key === "Enter") onboardSubmit(); }));
 async function refreshProfile(){
   try{
     const r = await api("/api/auth", {action:"me"});
     window.__profile = r.profile;
+    onboardGate(r.profile);
     document.documentElement.lang = (r.profile && r.profile.language) || "en";
     if(r.profile){ $("#pName").value = r.profile.display_name || "";
       $("#pLang").value = r.profile.language || "en"; }
@@ -2519,6 +2669,7 @@ async function auth(action){
       password:$("#pPass").value, display_name:$("#pName").value,
       language:$("#pLang").value});
     $("#pPass").value = "";
+    setOnboardChoice("profile"); hideOnboarding();
     await refreshProfile();
     const s = await api("/api/state", {}); renderState(s.state);
     nearTimeline().catch(() => {});
@@ -2534,6 +2685,7 @@ $("#pSave").onclick = async () => { try{
   show($("#pOut"), "Saved. This page now speaks your language where it can.");
 }catch(e){ fail($("#pOut"), e); } };
 $("#pLogout").onclick = async () => { await api("/api/auth", {action:"logout"});
+  setOnboardChoice(null); setOnboardMode("login");
   await refreshProfile(); const s = await api("/api/state", {}); renderState(s.state); };
 $("#sExport").onclick = async () => { try{
   const r = await api("/api/sync", {action:"export"});

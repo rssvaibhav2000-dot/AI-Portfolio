@@ -266,17 +266,19 @@ class TestUsableApi(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node not available")
     def test_page_javascript_parses(self):
         from ui import INDEX_HTML
-        script = re.search(r"<script>(.*)</script>", INDEX_HTML, re.S)[1]
-        with tempfile.NamedTemporaryFile(
-                "w", suffix=".js", delete=False) as handle:
-            handle.write(script)
-            path = handle.name
-        try:
-            result = subprocess.run(["node", "--check", path],
-                                    capture_output=True, text=True)
-            self.assertEqual(result.returncode, 0, result.stderr)
-        finally:
-            os.unlink(path)
+        scripts = re.findall(r"<script>(.*?)</script>", INDEX_HTML, re.S)
+        self.assertTrue(scripts)
+        for script in scripts:
+            with tempfile.NamedTemporaryFile(
+                    "w", suffix=".js", delete=False) as handle:
+                handle.write(script)
+                path = handle.name
+            try:
+                result = subprocess.run(["node", "--check", path],
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            finally:
+                os.unlink(path)
 
     def test_glance_import_route(self):
         agent = Aanvi()
