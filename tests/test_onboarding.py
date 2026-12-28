@@ -16,9 +16,9 @@ class OnboardingTests(unittest.TestCase):
                 "What should Aanvi call you?",
                 'id="oUser"', 'id="oPass"', 'id="oLang"', 'id="oTone"',
                 "Create my profile",
-                "I already have a profile — log in",
+                "I already have a profile. Log in",
                 "Continue as guest",
-                "Guest space is shared on this Aanvi",
+                "Guest space is shared.",
                 'role="dialog"', 'aria-modal="true"'):
             self.assertIn(marker, INDEX_HTML, marker)
 
@@ -47,15 +47,33 @@ class OnboardingTests(unittest.TestCase):
                 'class="onboard-scene"', 'class="orbit-ring r1"',
                 'class="orbit-chip oc-today"', 'class="orbit-chip oc-near"',
                 'class="orbit-chip oc-fintrace"',
-                "Fourteen ways she helps, orbiting one person.",
-                "Everything you do here stays on your profile",
-                "Talk to her, or type",
+                "Fourteen ways to help",
+                "Your space stays yours",
+                "Talk or type anywhere",
                 # dawn signature, not the stock blue/purple gradient
                 "--accent:#ffb454", "--accent2:#ff7a93",
                 "Palatino,Georgia,serif"):
             self.assertIn(marker, INDEX_HTML, marker)
         # high-contrast mode keeps its own palette
         self.assertIn("body:not(.high-contrast)", INDEX_HTML)
+
+    def test_all_fourteen_modules_on_onboarding(self):
+        # The line says fourteen, so all fourteen names are on the
+        # first screen, and none are hidden on a phone.
+        modules = ("TODAY", "AANVI", "BROWSER", "GLANCE", "NEAR",
+                   "FINTRACE", "WORLDLENS", "BUYWISE", "OVERLAY",
+                   "APPS", "LEARN", "STUDY", "GROW", "PROFILE")
+        self.assertEqual(len(modules), 14)
+        for name in modules:
+            self.assertIn(
+                'class="orbit-chip oc-%s"><i></i>%s'
+                % (name.lower(), name), INDEX_HTML, name)
+        self.assertEqual(INDEX_HTML.count('class="orbit-chip '), 14)
+        # mobile: chips wrap in a readable cloud, never display:none
+        self.assertIn(".orbit-chip{position:static;display:flex",
+                      INDEX_HTML)
+        self.assertNotIn(".oc-buywise,.oc-browser{display:none}",
+                         INDEX_HTML)
 
     def test_no_personal_placeholders(self):
         self.assertNotIn('placeholder="vaibhav"', INDEX_HTML)
