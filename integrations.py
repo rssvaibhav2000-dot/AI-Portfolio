@@ -1,0 +1,311 @@
+"""Optional integrations: local LLM, local profiles, file sync.
+
+Everything here is free and local-first:
+- Local LLM: talks only to a model server on this machine (Ollama or an
+  OpenAI-compatible local server such as LM Studio / llama.cpp). No API
+  key, no cloud, no cost. If none is running, callers get an honest
+  ``available: False`` and fall back to the rule-based router.
+- Profiles: username + password stored locally (PBKDF2-HMAC-SHA256,
+  salted), session tokens stored hashed. This is a local login for
+  separating data on one machine, not a cloud account system.
+- Sync: export/import one JSON bundle (memories, tasks, lists, ledger,
+  NEAR) so the same profile can move between devices by file. There is
+  no cloud sync server; the file is the sync.
+"""
+
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+import sqlite3
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+# ---------------------------------------------------------------- LLM
+
+_LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _require_local_url(url):
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or \
+            (parsed.hostname or "") not in _LOCAL_HOSTS:
+        raise ValueError(
+            "LLM URL must be a local server, e.g. http://127.0.0.1:11434")
+    return url.rstrip("/")
+
+
+class LocalLLM:
+    """Optional local model via Ollama or OpenAI-compatible local API.
+
+    Configure with environment variables (all optional):
+        AANVI_LLM_URL    default http://127.0.0.1:11434 (Ollama)
+        AANVI_LLM_MODEL  default llama3.2 (any model you pulled locally)
+        AANVI_LLM_KIND   "ollama" (default) or "openai" (LM Studio etc.)
+    """
+
+    def __init__(self, url=None, model=None, kind=None, timeout=30):
+        self.url = _require_local_url(
+            url or os.environ.get("AANVI_LLM_URL", "http://127.0.0.1:11434"))
+        self.model = model or os.environ.get("AANVI_LLM_MODEL", "llama3.2")
+        self.kind = (kind or os.environ.get("AANVI_LLM_KIND", "ollama")).lower()
+        if self.kind not in ("ollama", "openai"):
+            raise ValueError("AANVI_LLM_KIND must be 'ollama' or 'openai'")
+        self.timeout = timeout
+
+    def _request(self, path, payload=None, timeout=None):
+        data = json.dumps(payload).encode() if payload is not None else None
+        request = urllib.request.Request(
+            self.url + path, data=data, method="POST" if data else "GET",
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(
+                request, timeout=timeout or self.timeout) as response:
+            return json.loads(response.read().decode())
+
+    def status(self):
+        """Probe the local server; never raises."""
+        path = "/api/tags" if self.kind == "ollama" else "/v1/models"
+        try:
+            data = self._request(path, timeout=2)
+        except Exception as exc:  # not running is a normal state
+            return {"available": False, "kind": self.kind, "url": self.url,
+                    "model": self.model,
+                    "hint": "Start Ollama (ollama serve) and pull a model "
+                            "(ollama pull %s), or set AANVI_LLM_URL."
+                            % self.model,
+                    "error": type(exc).__name__}
+        if self.kind == "ollama":
+            models = [m.get("name") for m in data.get("models", [])]
+        else:
+            models = [m.get("id") for m in data.get("data", [])]
+        return {"available": True, "kind": self.kind, "url": self.url,
+                "model": self.model, "models": models,
+                "model_ready": any(
+                    m and m.split(":")[0] == self.model.split(":")[0]
+                    for m in models)}
+
+    def chat(self, prompt, context=""):
+        """Ask the local model; raises RuntimeError if it is not running."""
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("prompt must be a non-empty string")
+        system = ("You are AANVI, a concise local assistant. Answer using "
+                  "the user's memories when relevant. Never claim you "
+                  "sent, paid, booked or deleted anything.")
+        user = (f"Memories:\n{context}\n\nQuestion: {prompt}"
+                if context else prompt)
+        try:
+            if self.kind == "ollama":
+                data = self._request("/api/chat", {
+                    "model": self.model, "stream": False,
+                    "messages": [{"role": "system", "content": system},
+                                 {"role": "user", "content": user}]})
+                reply = data["message"]["content"]
+            else:
+                data = self._request("/v1/chat/completions", {
+                    "model": self.model,
+                    "messages": [{"role": "system", "content": system},
+                                 {"role": "user", "content": user}]})
+                reply = data["choices"][0]["message"]["content"]
+        except (urllib.error.URLError, OSError, KeyError, IndexError,
+                TypeError, ValueError) as exc:
+            raise RuntimeError(
+                "local LLM not reachable at %s (%s); rule-based router "
+                "still works" % (self.url, type(exc).__name__)) from exc
+        return {"reply": reply.strip(), "model": self.model,
+                "source": "local-llm"}
+
+
+# ------------------------------------------------------------- profiles
+
+_USERNAME = re.compile(r"^[A-Za-z0-9_.-]{3,32}$")
+_PBKDF2_ROUNDS = 200_000
+_SESSION_TTL = 7 * 24 * 3600
+
+
+def _hash_password(password, salt=None):
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", password.encode(), salt, _PBKDF2_ROUNDS)
+    return salt.hex(), digest.hex()
+
+
+class ProfileStore:
+    """Local profiles with hashed passwords and hashed session tokens."""
+
+    def __init__(self, path=":memory:"):
+        self._lock = threading.RLock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        with self._lock:
+            self.db.executescript("""
+                CREATE TABLE IF NOT EXISTS profiles(
+                    username TEXT PRIMARY KEY,
+                    display_name TEXT NOT NULL DEFAULT '',
+                    language TEXT NOT NULL DEFAULT 'en',
+                    salt TEXT NOT NULL, digest TEXT NOT NULL,
+                    created TEXT DEFAULT CURRENT_TIMESTAMP);
+                CREATE TABLE IF NOT EXISTS sessions(
+                    token_hash TEXT PRIMARY KEY,
+                    username TEXT NOT NULL, expires REAL NOT NULL);
+            """)
+            self.db.commit()
+
+    def close(self):
+        with self._lock:
+            self.db.close()
+
+    @staticmethod
+    def _public(row):
+        return {"username": row["username"],
+                "display_name": row["display_name"],
+                "language": row["language"]}
+
+    def register(self, username, password, display_name="", language="en"):
+        if not isinstance(username, str) or not _USERNAME.match(username):
+            raise ValueError("username: 3-32 letters, digits, _ . -")
+        if not isinstance(password, str) or len(password) < 8:
+            raise ValueError("password must be at least 8 characters")
+        salt, digest = _hash_password(password)
+        with self._lock:
+            try:
+                self.db.execute(
+                    "INSERT INTO profiles(username, display_name, language,"
+                    " salt, digest) VALUES(?,?,?,?,?)",
+                    (username, str(display_name)[:80], str(language)[:16],
+                     salt, digest))
+                self.db.commit()
+            except sqlite3.IntegrityError:
+                raise ValueError("username already taken") from None
+        return self.login(username, password)
+
+    def login(self, username, password):
+        if not isinstance(username, str) or not isinstance(password, str):
+            raise ValueError("username and password are required")
+        with self._lock:
+            row = self.db.execute(
+                "SELECT * FROM profiles WHERE username = ?",
+                (username,)).fetchone()
+            if row is None:
+                _hash_password(password)  # keep timing roughly uniform
+                raise ValueError("wrong username or password")
+            _, digest = _hash_password(
+                password, bytes.fromhex(row["salt"]))
+            if not hmac.compare_digest(digest, row["digest"]):
+                raise ValueError("wrong username or password")
+            token = secrets.token_urlsafe(32)
+            self.db.execute(
+                "INSERT INTO sessions VALUES(?,?,?)",
+                (hashlib.sha256(token.encode()).hexdigest(), username,
+                 time.time() + _SESSION_TTL))
+            self.db.commit()
+            return {"token": token, "profile": self._public(row)}
+
+    def profile_for_token(self, token):
+        if not token or not isinstance(token, str):
+            return None
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+        with self._lock:
+            row = self.db.execute(
+                "SELECT p.* FROM sessions s JOIN profiles p"
+                " ON p.username = s.username"
+                " WHERE s.token_hash = ? AND s.expires > ?",
+                (token_hash, time.time())).fetchone()
+            return self._public(row) if row else None
+
+    def logout(self, token):
+        if token:
+            with self._lock:
+                self.db.execute(
+                    "DELETE FROM sessions WHERE token_hash = ?",
+                    (hashlib.sha256(token.encode()).hexdigest(),))
+                self.db.commit()
+        return {"logged_out": True}
+
+    def update_profile(self, username, display_name=None, language=None):
+        with self._lock:
+            row = self.db.execute(
+                "SELECT * FROM profiles WHERE username = ?",
+                (username,)).fetchone()
+            if row is None:
+                raise ValueError("unknown profile")
+            self.db.execute(
+                "UPDATE profiles SET display_name = ?, language = ?"
+                " WHERE username = ?",
+                (row["display_name"] if display_name is None
+                 else str(display_name)[:80],
+                 row["language"] if language is None
+                 else str(language)[:16], username))
+            self.db.commit()
+            row = self.db.execute(
+                "SELECT * FROM profiles WHERE username = ?",
+                (username,)).fetchone()
+            return self._public(row)
+
+
+# ----------------------------------------------------------------- sync
+
+BUNDLE_VERSION = 1
+
+
+def export_bundle(agent, profile=None):
+    """One JSON-able bundle carrying the whole profile to another device."""
+    return {
+        "bundle": "aanvi-sync", "version": BUNDLE_VERSION,
+        "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "profile": profile or {"username": "guest"},
+        "memories": json.loads(agent.memory.export_json()),
+        "tasks": list(agent.tasks),
+        "lists": {k: list(v) for k, v in agent.lists.items()},
+        "ledger": [dict(e) for e in agent.ledger],
+        "near": {"consent": dict(agent.near.consent),
+                 "items": agent.near.timeline()},
+    }
+
+
+def import_bundle(agent, bundle):
+    """Merge a bundle into an agent; duplicates are skipped, never wiped."""
+    if not isinstance(bundle, dict) or bundle.get("bundle") != "aanvi-sync":
+        raise ValueError("not an AANVI sync bundle")
+    if bundle.get("version") != BUNDLE_VERSION:
+        raise ValueError("unsupported sync bundle version")
+    counts = {"memories": 0, "tasks": 0, "list_items": 0, "near": 0}
+    for item in bundle.get("memories") or []:
+        if isinstance(item, dict) and isinstance(item.get("text"), str):
+            result = agent.memory.capture(
+                item["text"], item.get("source") or "import",
+                item.get("tags") or "")
+            counts["memories"] += bool(result.get("stored"))
+    for task in bundle.get("tasks") or []:
+        if isinstance(task, str) and task not in agent.tasks:
+            agent.tasks.append(task)
+            counts["tasks"] += 1
+    for name, items in (bundle.get("lists") or {}).items():
+        if not isinstance(items, list):
+            continue
+        existing = agent.lists.setdefault(str(name), [])
+        for item in items:
+            if isinstance(item, str) and item not in existing:
+                existing.append(item)
+                counts["list_items"] += 1
+    for entry in bundle.get("ledger") or []:
+        if isinstance(entry, dict) and entry not in agent.ledger:
+            agent.ledger.append({k: entry.get(k) for k in
+                                 ("action", "amount", "status")})
+    near = bundle.get("near") or {}
+    for person, ok in (near.get("consent") or {}).items():
+        agent.near.set_consent(str(person), bool(ok))
+    known = {(i["person"], i["kind"], i["text"])
+             for i in agent.near.timeline()}
+    for item in near.get("items") or []:
+        if not isinstance(item, dict):
+            continue
+        key = (item.get("person"), item.get("kind"), item.get("text"))
+        if key not in known and all(isinstance(v, str) for v in key):
+            if agent.near.share(*key).get("shared"):
+                counts["near"] += 1
+    return {"imported": counts}

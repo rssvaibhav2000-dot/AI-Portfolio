@@ -38,9 +38,12 @@ from aanvi.agent import Aanvi
 from aanvi.features import buywise, overlay_card, worldlens
 from fintrace.engine import FinTrace
 from fintrace.pdf import from_upload
+from integrations import (LocalLLM, ProfileStore, export_bundle,
+                          import_bundle)
 from ui import INDEX_HTML
 
-MAX_BODY_BYTES = 524288  # sync bundles carry memories
+MAX_BODY_BYTES = 65536
+MAX_SYNC_BYTES = 524288  # sync bundles carry memories
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 _INDEX = INDEX_HTML.encode("utf-8")
 
@@ -297,7 +300,28 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             except ValueError:
                 self._send_json(400, {"error": "bad Content-Length"})
                 return
-            if length < 0 or length > MAX_BODY_BYTES:
+            if path == "/api/fintrace/upload":
+                if length < 0 or length > MAX_UPLOAD_BYTES:
+                    self._send_json(413, {"error": "file too large (max 10 MB)"})
+                    return
+                query = parse_qs(urlsplit(self.path).query)
+                try:
+                    threshold = float(query.get("threshold", ["10000"])[0])
+                    expected = float(query.get("expected", ["0"])[0])
+                except ValueError:
+                    self._send_json(400, {"error": "bad threshold/expected"})
+                    return
+                try:
+                    result = handle_upload(
+                        query.get("filename", [""])[0],
+                        self.rfile.read(length), threshold, expected)
+                except (ValueError, TypeError) as exc:
+                    self._send_json(400, {"error": str(exc)})
+                    return
+                self._send_json(200, result)
+                return
+            cap = MAX_SYNC_BYTES if path == "/api/sync" else MAX_BODY_BYTES
+            if length < 0 or length > cap:
                 self._send_json(413, {"error": "body too large"})
                 return
             try:
