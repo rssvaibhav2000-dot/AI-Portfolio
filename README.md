@@ -80,6 +80,16 @@ Only Vaibhav can change the deployed app.
 Your profile, tasks and memories change your data only. They do not
 change the code for anyone else.
 
+## Licence
+
+PolyForm Noncommercial License 1.0.0. See [LICENSE](LICENSE).
+
+In plain words: use it for yourself. Install it, change it and
+share it for personal and other noncommercial use.
+
+Do not sell it. Do not use it for business or make money from it.
+That needs written permission from Sai Sri Vaibhav first.
+
 ## See her first
 
 Real screens from the running app. Login first. Then all 14 modules.
