@@ -9,14 +9,24 @@ BUYWISE and OVERLAY live as features inside AANVI instead of separate shells.
 
 ## Run
 ```bash
+git clone https://github.com/rssvaibhav2000-dot/AI-Portfolio.git
+cd AI-Portfolio
+python3 server.py   # then open http://127.0.0.1:8765
+```
+
+The browser UI has a toggle for each module — **AANVI, GLANCE, NEAR,
+FINTRACE, WORLDLENS, BUYWISE, OVERLAY** — and every panel is wired to
+the real local code below. Click **Load demo data** to see it populated.
+No install step: Python 3.9+ standard library only.
+
+```bash
 python3 -m aanvi.cli "remember Berlin train platform nine"
 python3 -m aanvi.cli "recall train platform"
 python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 server.py   # http://127.0.0.1:8765, POST /command {"text": "..."}
-python3 -m unittest discover -s tests -v   # 67 tests
+python3 -m unittest discover -s tests -v   # 73 tests
 ```
 
 CLI memory persists in `./aanvi.db` / `./glance.db`
