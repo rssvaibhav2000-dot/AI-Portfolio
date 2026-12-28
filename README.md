@@ -26,7 +26,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 73 tests
+python3 -m unittest discover -s tests -v   # 81 tests
 ```
 
 CLI memory persists in `./aanvi.db` / `./glance.db`
@@ -37,11 +37,16 @@ CLI memory persists in `./aanvi.db` / `./glance.db`
   per-source permissions (revoked sources vanish from recall, contradiction
   checks and export), hash dedupe, TF-IDF recall, extractive summarize,
   contradiction flags, JSON import/export.
-- **FINTRACE** (`fintrace/engine.py`) — CSV ledger forensics: duplicate,
-  round-amount, large-amount, weekend and bad-date anomalies with CSV-line
-  citations, Benford first-digit analysis, entity totals, reconciliation,
-  markdown evidence report. Amount parsing accepts US/European formats,
-  currency symbols and accounting negatives, and rejects garbage loudly.
+- **FINTRACE** (`fintrace/engine.py`, `fintrace/pdf.py`) — upload a PDF
+  bank statement or CSV ledger in the UI (drag-and-drop, max 10 MB, file
+  never leaves the machine), paste CSV, or use the CLI. Duplicate,
+  round-amount, large-amount, weekend and bad-date anomalies with
+  source-line citations, Benford first-digit analysis, entity totals,
+  reconciliation, markdown evidence report. PDF reading uses the text
+  layer (standard library only); a scanned statement has none and is
+  refused honestly — OCR is not bundled. Amount parsing accepts
+  US/European formats, currency symbols and accounting negatives, and
+  rejects garbage loudly.
 - **AANVI** (`aanvi/agent.py`) — rule-based command router over GLANCE:
   remember/recall, tasks, lists, negotiation red-flag detection, keyword
   language detection (English/Telugu/Hindi/Nepali/German roman text) and an
@@ -55,7 +60,7 @@ CLI memory persists in `./aanvi.db` / `./glance.db`
 | Part | Status |
 |---|---|
 | GLANCE capture/recall/provenance/permissions/dedupe/summarize | real, local SQLite + TF-IDF |
-| FINTRACE CSV anomalies/duplicates/Benford/entities/evidence | real, local |
+| FINTRACE PDF/CSV upload, anomalies/duplicates/Benford/entities/evidence | real, local; text-layer PDFs only, no OCR |
 | AANVI router/tasks/lists/approval ledger/negotiation flags/language | real, local, rule-based |
 | NEAR consent sharing, BUYWISE ranking, WORLDLENS glossary, OVERLAY cards | real local features, small scope |
 | Voice identity, glasses, calls, device control, live integrations | mock/roadmap, not claimed |

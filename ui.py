@@ -91,6 +91,11 @@ ul.clean li:last-child{border-bottom:0}
 .overlay-card p{margin:3px 0}
 footer{padding:0 26px 26px;color:var(--muted);font-size:12.5px;max-width:1180px}
 .err{color:var(--bad)}
+.drop{border:1.5px dashed var(--line);border-radius:var(--radius);padding:20px;text-align:center;
+  color:var(--muted);cursor:pointer;transition:.15s;background:rgba(110,168,254,.04)}
+.drop:hover,.drop.over{border-color:var(--accent);color:var(--text);background:rgba(110,168,254,.10)}
+.drop b{color:var(--text);font-size:16px}
+.drop .file{color:var(--accent);font-weight:600}
 </style>
 </head>
 <body>
@@ -102,13 +107,16 @@ footer{padding:0 26px 26px;color:var(--muted);font-size:12.5px;max-width:1180px}
   </div>
   <div class="spacer"></div>
   <span class="pill"><b>●</b> running locally on 127.0.0.1</span>
+  <span class="pill" id="llmPill">local LLM: checking…</span>
+  <span class="pill" id="profilePill">guest</span>
   <button id="demoBtn" class="primary">Load demo data</button>
 </header>
 
 <nav id="tabs" aria-label="Modules"></nav>
 <main id="panels"></main>
-<footer>Honest scope: rule-based router, TF-IDF memory, CSV forensics and small local features.
-No LLM is bundled; voice, glasses and device control are roadmap, not claimed.
+<footer>Honest scope: rule-based router, TF-IDF memory, PDF/CSV forensics and small local features.
+No LLM is bundled — connect a free local one (Ollama) in PROFILE; voice uses your
+browser's speech tools; glasses and device control are roadmap, not claimed.
 Consequential actions are recorded as <span class="mono">approval_required</span>, never executed.</footer>
 
 <script>
@@ -120,13 +128,15 @@ const MODULES = [
  {id:"near", name:"NEAR", tag:"shared life, consent first",
   blurb:"A shared space for two people. Nothing is shared until the other person consents — privacy by presence, not surveillance."},
  {id:"fintrace", name:"FINTRACE", tag:"forensic accounting",
-  blurb:"Drop in a CSV ledger. Duplicates, round amounts, weekend entries and Benford first digits are flagged, each citing its CSV line so a human can verify."},
+  blurb:"Upload a PDF bank statement or a CSV ledger — or paste CSV below. Duplicates, round amounts, weekend entries and Benford first digits are flagged, each citing its source line so a human can verify. Scanned PDFs have no text layer and need OCR, which is not bundled."},
  {id:"worldlens", name:"WORLDLENS", tag:"glossary lens",
   blurb:"Point it at foreign words and get plain meanings back. Small honest glossary today; a real lens later."},
  {id:"buywise", name:"BUYWISE", tag:"true delivered price",
   blurb:"Rank offers by what you actually pay — price plus shipping — not the sticker that hides the delivery fee."},
  {id:"overlay", name:"OVERLAY", tag:"glasses-style cards",
   blurb:"The card AANVI would put in front of your eyes: one title, a few lines, nothing else competing for attention."},
+ {id:"profile", name:"PROFILE", tag:"login · local LLM · sync",
+  blurb:"Your own local profile with its own memory, an optional free local LLM (Ollama or LM Studio on this machine — no key, no cloud), and one-file sync to move everything to another device."},
 ];
 const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -164,7 +174,10 @@ $("#body-aanvi").innerHTML = `
 <div class="grid">
  <div class="card"><h3>Command <span>remember · recall · tasks · lists · request · translate</span></h3>
   <div class="row" style="margin-top:0"><input id="aCmd" placeholder='remember Berlin train platform nine' value="recall train platform">
-  <button class="primary" id="aGo">Run</button></div>
+  <button class="primary" id="aGo">Run</button><button id="aMic" title="Voice input (browser speech recognition)">🎙 Speak</button>
+  <button id="aAsk" title="Ask the optional local LLM, grounded in your memories">Ask local LLM</button></div>
+  <div class="row"><label class="switch"><input type="checkbox" id="aSpeak"><span class="track"></span> read replies aloud</label>
+  <span class="muted small" id="voiceNote"></span></div>
   <div class="chips">${["remember Berlin train platform nine","recall train platform","add task book dentist","add Oat Milk to Groceries","request pay rent 500","translate Bahnhof Ausgang Rechnung","negotiate: today only, trust me, revised price"].map(c=>`<button class="chip" data-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
   <label>Result</label><div class="out" id="aOut"></div></div>
  <div class="card"><h3>State <span>tasks, lists, approval ledger</span></h3><div id="aState" class="out"></div></div>
@@ -175,6 +188,9 @@ async function aanviRun(text){
     const r = await api("/api/aanvi", {text});
     show(out, "<span class='mono'>" + esc(JSON.stringify(r.result, null, 2)) + "</span>");
     renderState(r.state);
+    if(typeof speak === "function") speak(
+      r.result.reply || (r.result.results || []).map(m => m.text).join(". ")
+      || "Done.");
   }catch(e){ fail(out, e); }
 }
 function renderState(s){
@@ -189,6 +205,38 @@ function renderState(s){
 $("#aGo").onclick = () => aanviRun($("#aCmd").value);
 $("#aCmd").addEventListener("keydown", e => { if(e.key === "Enter") aanviRun(e.target.value); });
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { $("#aCmd").value = b.dataset.cmd; aanviRun(b.dataset.cmd); });
+
+/* voice: browser-native, free. Note: some browsers (Chrome) process
+   speech recognition on the vendor's servers — the toggle is yours. */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(!SR) $("#voiceNote").textContent = "Voice input not supported in this browser; typing works as always.";
+function speak(text){
+  if(!$("#aSpeak").checked || !("speechSynthesis" in window)) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(String(text).slice(0, 600));
+  u.lang = (window.__profile && window.__profile.language) || "en";
+  speechSynthesis.speak(u);
+}
+$("#aMic").onclick = () => {
+  if(!SR){ $("#voiceNote").textContent = "Voice input not supported in this browser."; return; }
+  const rec = new SR();
+  rec.lang = (window.__profile && window.__profile.language) || "en";
+  rec.interimResults = false;
+  $("#aMic").textContent = "● Listening…";
+  rec.onresult = e => { const text = e.results[0][0].transcript;
+    $("#aCmd").value = text; aanviRun(text); };
+  rec.onend = () => { $("#aMic").textContent = "🎙 Speak"; };
+  rec.onerror = () => { $("#aMic").textContent = "🎙 Speak";
+    $("#voiceNote").textContent = "Mic blocked or unavailable — check browser permission."; };
+  rec.start();
+};
+$("#aAsk").onclick = async () => { const out = $("#aOut"); try{
+  show(out, "Asking local LLM…");
+  const r = await api("/api/llm", {action:"ask", text:$("#aCmd").value});
+  show(out, esc(r.reply) + `<br><span class="muted small">${r.available
+    ? "local model " + esc(r.model) : "no local LLM running — memory fallback"} · ${r.memories_used} memories used</span>`);
+  speak(r.reply);
+}catch(e){ fail(out, e); } };
 
 /* ---------- GLANCE ---------- */
 $("#body-glance").innerHTML = `
@@ -264,23 +312,33 @@ $("#nShare").onclick = async () => { try{
 /* ---------- FINTRACE ---------- */
 $("#body-fintrace").innerHTML = `
 <div class="grid">
- <div class="card"><h3>Ledger CSV <span>date, description, amount, entity</span></h3>
-  <textarea id="fCsv" style="min-height:150px">date,description,amount,entity
+ <div>
+  <div class="card"><h3>Upload a ledger <span>PDF statement or CSV, max 10 MB, stays on this machine</span></h3>
+   <div class="drop" id="fDrop" role="button" tabindex="0" aria-label="Upload PDF or CSV ledger">
+     <b>Drop your PDF or CSV here</b><br>or click to choose a file
+     <div class="file" id="fFileName"></div></div>
+   <input type="file" id="fFile" accept=".pdf,.csv,application/pdf,text/csv" hidden>
+   <label>Large-amount threshold</label><input id="fThreshold" type="number" value="10000">
+   <label>Expected total (reconciliation)</label><input id="fExpected" type="number" value="21751">
+   <p class="muted small">PDFs are read from their text layer. A scanned statement has none —
+   FINTRACE will say so instead of guessing. With two amounts on a line, the last is
+   treated as the running balance.</p></div>
+  <div class="card" style="margin-top:16px"><h3>…or paste CSV <span>date, description, amount, entity</span></h3>
+   <textarea id="fCsv" style="min-height:130px">date,description,amount,entity
 2026-12-26,Invoice to Acme,10000,Acme
 2026-12-26,Invoice to Acme,10000,Acme
 2026-12-28,Salary,3000,Employer
 2026-12-29,Rent to landlord,-1200,Landlord
 2026-12-30,Software subscription,-49,SaaS Co</textarea>
-  <label>Large-amount threshold</label><input id="fThreshold" type="number" value="10000">
-  <label>Expected total (reconciliation)</label><input id="fExpected" type="number" value="21751">
-  <div class="row"><button class="primary" id="fGo">Run forensic checks</button></div></div>
+   <div class="row"><button class="primary" id="fGo">Run forensic checks</button></div></div>
+ </div>
  <div class="card"><h3>Findings</h3><div class="out" id="fOut"></div></div>
 </div>`;
-$("#fGo").onclick = async () => { const out = $("#fOut"); try{
-  const r = await api("/api/fintrace", {csv:$("#fCsv").value,
-    threshold:Number($("#fThreshold").value), expected:Number($("#fExpected").value)});
+function renderFintrace(r){
+  const out = $("#fOut");
   const flags = f => f.map(x => `<span class="tag ${x === "duplicate" ? "bad" : "warn"}">${esc(x)}</span>`).join(" ");
   show(out,
+    (r.filename ? `<p><span class="tag info">${esc(r.kind.toUpperCase())}</span> <b>${esc(r.filename)}</b></p>` : "") +
     `<p>${r.rows} rows · <b>${r.anomalies.length} anomalies</b> · total ${r.reconcile.total} vs expected ${r.reconcile.expected} ` +
     `<span class="tag ${r.reconcile.reconciled ? "ok" : "bad"}">${r.reconcile.reconciled ? "reconciled" : "difference " + r.reconcile.difference}</span></p>` +
     (r.anomalies.length ? "<table><tr><th>Citation</th><th>Entry</th><th>Amount</th><th>Flags</th></tr>" +
@@ -289,7 +347,33 @@ $("#fGo").onclick = async () => { const out = $("#fOut"); try{
     Object.entries(r.entities).map(([k,v]) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td class="muted">${v.count} entries</td></tr>`).join("") + "</table>" +
     "<h3 style='margin-top:14px'>Benford first digits</h3><p class='mono small'>" +
     Object.entries(r.benford).map(([d,v]) => d + ": " + v.observed + "/" + v.expected).join("  ") + "</p>");
-}catch(e){ fail(out, e); } };
+}
+$("#fGo").onclick = async () => { try{
+  renderFintrace(await api("/api/fintrace", {csv:$("#fCsv").value,
+    threshold:Number($("#fThreshold").value), expected:Number($("#fExpected").value)}));
+}catch(e){ fail($("#fOut"), e); } };
+async function fintraceUpload(file){
+  if(!file) return;
+  $("#fFileName").textContent = file.name;
+  const out = $("#fOut");
+  show(out, "Analysing " + esc(file.name) + " …");
+  try{
+    const q = new URLSearchParams({filename:file.name,
+      threshold:$("#fThreshold").value, expected:$("#fExpected").value});
+    const r = await fetch("/api/fintrace/upload?" + q,
+      {method:"POST", headers:{"Content-Type":file.type || "application/octet-stream"}, body:file});
+    const data = await r.json().catch(() => ({}));
+    if(!r.ok) throw new Error(data.error || ("HTTP " + r.status));
+    renderFintrace(data);
+  }catch(e){ fail(out, e); }
+}
+const fDrop = $("#fDrop"), fFile = $("#fFile");
+fDrop.onclick = () => fFile.click();
+fDrop.onkeydown = e => { if(e.key === "Enter" || e.key === " ") fFile.click(); };
+fFile.onchange = () => fintraceUpload(fFile.files[0]);
+["dragenter","dragover"].forEach(ev => fDrop.addEventListener(ev, e => { e.preventDefault(); fDrop.classList.add("over"); }));
+["dragleave","drop"].forEach(ev => fDrop.addEventListener(ev, e => { e.preventDefault(); fDrop.classList.remove("over"); }));
+fDrop.addEventListener("drop", e => fintraceUpload(e.dataTransfer.files[0]));
 
 /* ---------- WORLDLENS ---------- */
 $("#body-worldlens").innerHTML = `
@@ -351,6 +435,85 @@ async function overlayRender(){ try{
 }catch(e){ fail($("#oText"), e); } }
 $("#oGo").onclick = overlayRender;
 
+/* ---------- PROFILE: login, local LLM, sync ---------- */
+$("#body-profile").innerHTML = `
+<div class="grid">
+ <div class="card"><h3>Local profile <span>own memory per profile, password hashed on this machine</span></h3>
+  <label>Username</label><input id="pUser" autocomplete="username" placeholder="vaibhav">
+  <label>Password (8+ characters)</label><input id="pPass" type="password" autocomplete="current-password">
+  <label>Display name</label><input id="pName" placeholder="Vaibhav">
+  <label>Language (voice + replies)</label>
+  <select id="pLang"><option value="en">English</option><option value="te">Telugu</option>
+  <option value="hi">Hindi</option><option value="ne">Nepali</option><option value="de">German</option></select>
+  <div class="row"><button class="primary" id="pLogin">Log in</button>
+  <button id="pRegister">Create profile</button><button id="pLogout">Log out</button></div>
+  <label>Status</label><div class="out" id="pOut"></div></div>
+ <div class="card"><h3>Local LLM <span>optional, free, on this machine</span></h3>
+  <div class="out" id="llmOut"></div>
+  <p class="muted small">Install <span class="mono">ollama.com</span>, run
+  <span class="mono">ollama pull llama3.2</span>, then use
+  <b>Ask local LLM</b> in AANVI. LM Studio works too:
+  <span class="mono">AANVI_LLM_KIND=openai AANVI_LLM_URL=http://127.0.0.1:1234 python3 server.py</span>.
+  Nothing leaves this machine; without a model the rule router answers.</p>
+  <h3 style="margin-top:16px">Sync <span>one file, any device</span></h3>
+  <div class="row"><button class="primary" id="sExport">Export sync file</button>
+  <label class="switch" style="cursor:pointer"><input type="file" id="sFile" accept=".json,application/json" style="display:none">
+  <span class="track"></span> import sync file</label></div>
+  <p class="muted small">Export downloads memories, tasks, lists, ledger and NEAR as JSON.
+  Import merges into the current profile — duplicates skipped, nothing wiped.
+  Move the file to your other device and import there: same profile, same data.</p>
+  <div class="out" id="sOut"></div></div>
+</div>`;
+async function refreshProfile(){
+  try{
+    const r = await api("/api/auth", {action:"me"});
+    window.__profile = r.profile;
+    $("#profilePill").textContent = r.profile
+      ? "👤 " + (r.profile.display_name || r.profile.username) : "guest";
+    $("#llmPill").innerHTML = r.llm.available
+      ? "<b>●</b> local LLM: " + esc(r.llm.model)
+      : "local LLM: off (optional)";
+    show($("#pOut"), r.profile
+      ? `Logged in as <b>${esc(r.profile.username)}</b> — this profile has its own memory, tasks and lists.`
+      : "Guest mode. Create a profile to keep your own separated memory.");
+    show($("#llmOut"), r.llm.available
+      ? `<span class="tag ok">running</span> ${esc(r.llm.kind)} at ${esc(r.llm.url)} · model <b>${esc(r.llm.model)}</b>${r.llm.model_ready ? "" : " — model not pulled yet"}<br><span class="muted small">installed: ${esc((r.llm.models || []).join(", ") || "none")}</span>`
+      : `<span class="tag warn">not running</span> ${esc(r.llm.hint || "")}`);
+    return r;
+  }catch(e){ fail($("#pOut"), e); }
+}
+async function auth(action){
+  try{
+    const r = await api("/api/auth", {action, username:$("#pUser").value,
+      password:$("#pPass").value, display_name:$("#pName").value,
+      language:$("#pLang").value});
+    $("#pPass").value = "";
+    await refreshProfile();
+    const s = await api("/api/state", {}); renderState(s.state);
+    nearTimeline().catch(() => {});
+    show($("#pOut"), `Welcome, <b>${esc(r.profile.display_name || r.profile.username)}</b>. Your profile data is separate from guest.`);
+  }catch(e){ fail($("#pOut"), e); }
+}
+$("#pLogin").onclick = () => auth("login");
+$("#pRegister").onclick = () => auth("register");
+$("#pLogout").onclick = async () => { await api("/api/auth", {action:"logout"});
+  await refreshProfile(); const s = await api("/api/state", {}); renderState(s.state); };
+$("#sExport").onclick = async () => { try{
+  const r = await api("/api/sync", {action:"export"});
+  const blob = new Blob([JSON.stringify(r.bundle, null, 2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "aanvi-sync-" + (r.bundle.profile.username || "guest") + ".json";
+  a.click(); URL.revokeObjectURL(a.href);
+  show($("#sOut"), `Exported ${r.bundle.memories.length} memories, ${r.bundle.tasks.length} tasks. Import this file on any device.`);
+}catch(e){ fail($("#sOut"), e); } };
+$("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; try{
+  const bundle = JSON.parse(await f.text());
+  const r = await api("/api/sync", {action:"import", bundle});
+  show($("#sOut"), `<span class="tag ok">merged</span> ${esc(JSON.stringify(r.imported))} new items; duplicates skipped.`);
+  const s = await api("/api/state", {}); renderState(s.state);
+}catch(err){ fail($("#sOut"), err); } };
+
 /* ---------- demo + boot ---------- */
 async function loadDemo(){
   const r = await api("/api/demo", {});
@@ -363,6 +526,7 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
   const start = (location.hash || "#aanvi").slice(1);
   select(MODULES.some(m => m.id === start) ? start : "aanvi");
   overlayRender();
+  refreshProfile();
   if(new URLSearchParams(location.search).has("demo")){
     await loadDemo();
     aanviRun("recall train platform");

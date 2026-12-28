@@ -1,11 +1,12 @@
-"""FINTRACE CLI: python3 -m fintrace.cli <ledger.csv> [expected_total]"""
+"""FINTRACE CLI: python3 -m fintrace.cli <ledger.csv|statement.pdf> [expected_total]"""
 
 import pathlib
 import sys
 
-from .engine import FinTrace
+from .pdf import from_upload
 
-USAGE = "usage: python3 -m fintrace.cli <ledger.csv> [expected_total]"
+USAGE = ("usage: python3 -m fintrace.cli "
+         "<ledger.csv|statement.pdf> [expected_total]")
 
 
 def main(argv=None):
@@ -14,13 +15,13 @@ def main(argv=None):
         print(USAGE, file=sys.stderr if not args else sys.stdout)
         return 2 if not args or len(args) > 2 else 0
     try:
-        text = pathlib.Path(args[0]).read_text(encoding="utf-8-sig")
+        data = pathlib.Path(args[0]).read_bytes()
     except OSError as exc:
         print(f"error: cannot read {args[0]}: {exc.strerror}",
               file=sys.stderr)
         return 1
     try:
-        trace = FinTrace.from_csv(text)
+        trace, _kind = from_upload(pathlib.Path(args[0]).name, data)
         report = trace.report_md()
         if len(args) == 2:
             result = trace.reconcile(float(args[1]))

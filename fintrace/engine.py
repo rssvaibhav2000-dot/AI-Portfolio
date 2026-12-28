@@ -167,7 +167,8 @@ class FinTrace:
                 flags.append("weekend")
             if flags:
                 out.append({**row, "flags": flags,
-                            "citation": f"CSV line {row['line']}"})
+                            "citation": (f"{row.get('source', 'CSV')} "
+                                         f"line {row['line']}")})
         return out
 
     def benford(self):

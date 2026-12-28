@@ -12,23 +12,36 @@ no network calls out. JSON API:
                             "export"|"contradictions"|"permission", ...}
     POST /api/near         {"action": "consent"|"share"|"timeline", ...}
     POST /api/fintrace     {"csv": "...", "threshold": n, "expected": n}
+    POST /api/fintrace/upload?filename=stmt.pdf&threshold=n&expected=n
+                           raw .pdf/.csv file bytes (max 10 MB)
     POST /api/worldlens    {"text": "Bahnhof Ausgang"}
     POST /api/buywise      {"offers": [{"name","price","shipping","rating"}]}
     POST /api/overlay      {"title": "...", "lines": ["...", ...]}
     POST /api/state        {}                          -> tasks/lists/ledger
     POST /api/demo         {}                          -> seed sample data
+    POST /api/auth         {"action": "register"|"login"|"logout"|"me"|"update"}
+    POST /api/llm          {"action": "status"|"ask", "text": "..."}
+    POST /api/sync         {"action": "export"|"import", "bundle": {...}}
+
+Login is optional and local: guests share one workspace, each profile
+gets its own agent/memory. The LLM is optional and local-only (Ollama
+or LM Studio on this machine); without it the rule router answers.
 """
 
 import json
+import os
 import threading
+from urllib.parse import parse_qs, urlsplit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from aanvi.agent import Aanvi
 from aanvi.features import buywise, overlay_card, worldlens
 from fintrace.engine import FinTrace
+from fintrace.pdf import from_upload
 from ui import INDEX_HTML
 
-MAX_BODY_BYTES = 65536
+MAX_BODY_BYTES = 524288  # sync bundles carry memories
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 _INDEX = INDEX_HTML.encode("utf-8")
 
 
@@ -68,7 +81,7 @@ def _number(data, field, default):
     return value
 
 
-def handle_api(agent, path, data):
+def handle_api(agent, path, data, ctx=None):
     """Route one JSON API call; raises ValueError on bad input."""
     if path == "/api/aanvi":
         return {"result": agent.command(_require(data, "text", str)),
@@ -115,14 +128,7 @@ def handle_api(agent, path, data):
         trace = FinTrace.from_csv(_require(data, "csv", str))
         threshold = _number(data, "threshold", 10000)
         expected = _number(data, "expected", 0)
-        return {
-            "rows": len(trace.rows),
-            "anomalies": trace.anomalies(threshold),
-            "entities": trace.entities(),
-            "benford": trace.benford(),
-            "reconcile": trace.reconcile(expected),
-            "report": trace.report_md(),
-        }
+        return _fintrace_result(trace, threshold, expected)
     if path == "/api/worldlens":
         return {"glossary": worldlens(_require(data, "text", str))}
     if path == "/api/buywise":
@@ -138,25 +144,141 @@ def handle_api(agent, path, data):
             raise ValueError("expected 'lines' as a list of strings")
         return {"title": title, "lines": lines,
                 "card": overlay_card(title, lines)}
+    ctx = ctx or {}
+    if path == "/api/auth":
+        profiles = ctx["profiles"]
+        action = _require(data, "action", str)
+        if action == "register":
+            result = profiles.register(
+                _require(data, "username", str),
+                _require(data, "password", str),
+                data.get("display_name") or "", data.get("language") or "en")
+            return {**result, "_set_cookie": result["token"]}
+        if action == "login":
+            result = profiles.login(_require(data, "username", str),
+                                    _require(data, "password", str))
+            return {**result, "_set_cookie": result["token"]}
+        if action == "logout":
+            profiles.logout(ctx.get("token"))
+            return {"logged_out": True, "_clear_cookie": True}
+        if action == "me":
+            return {"profile": ctx.get("profile"),
+                    "llm": ctx["llm"].status()}
+        if action == "update":
+            if not ctx.get("profile"):
+                raise ValueError("log in first")
+            return {"profile": profiles.update_profile(
+                ctx["profile"]["username"], data.get("display_name"),
+                data.get("language"))}
+        raise ValueError(f"unknown auth action {action!r}")
+    if path == "/api/llm":
+        llm = ctx["llm"]
+        action = _require(data, "action", str)
+        if action == "status":
+            return {"llm": llm.status()}
+        if action == "ask":
+            text = _require(data, "text", str)
+            memories = agent.memory.recall(text, limit=5)
+            context = "\n".join("- " + m["text"] for m in memories)
+            try:
+                return {**llm.chat(text, context), "available": True,
+                        "memories_used": len(memories)}
+            except RuntimeError as exc:
+                fallback = ("From your memory:\n" + context) if context else (
+                    "No local LLM is running and nothing in memory matches. "
+                    "Start Ollama for free local answers, or use commands "
+                    "like remember / recall / add task.")
+                return {"available": False, "reply": fallback,
+                        "source": "memory-fallback", "detail": str(exc),
+                        "memories_used": len(memories)}
+        raise ValueError(f"unknown llm action {action!r}")
+    if path == "/api/sync":
+        action = _require(data, "action", str)
+        if action == "export":
+            return {"bundle": export_bundle(agent, ctx.get("profile"))}
+        if action == "import":
+            return import_bundle(agent, data.get("bundle"))
+        raise ValueError(f"unknown sync action {action!r}")
     raise KeyError(path)
 
 
-def make_server(host="127.0.0.1", port=8765, agent=None):
-    """Build (but do not start) the demo server; port 0 picks a free one."""
-    agent = agent if agent is not None else Aanvi()
+def _fintrace_result(trace, threshold, expected):
+    return {
+        "rows": len(trace.rows),
+        "anomalies": trace.anomalies(threshold),
+        "entities": trace.entities(),
+        "benford": trace.benford(),
+        "reconcile": trace.reconcile(expected),
+        "report": trace.report_md(),
+    }
+
+
+def handle_upload(filename, data, threshold=10000, expected=0):
+    """Analyse an uploaded .pdf/.csv ledger; raises ValueError."""
+    if not data:
+        raise ValueError("uploaded file is empty")
+    trace, kind = from_upload(os.path.basename(str(filename or "")), data)
+    result = _fintrace_result(trace, threshold, expected)
+    result.update({"kind": kind,
+                   "filename": os.path.basename(str(filename or ""))})
+    return result
+
+
+def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
+                llm=None, data_dir=None):
+    """Build (but do not start) the demo server; port 0 picks a free one.
+
+    Guests share one agent; each logged-in profile gets its own agent
+    (own GLANCE memory, tasks, lists, NEAR), so profiles never mix.
+    """
+    profiles = profiles if profiles is not None else ProfileStore(
+        os.path.join(data_dir, "profiles.db") if data_dir else ":memory:")
+    llm = llm if llm is not None else LocalLLM()
+    agents = {"guest": agent if agent is not None else Aanvi()}
     lock = threading.Lock()
 
+    def agent_for(profile):
+        if not profile:
+            return agents["guest"]
+        username = profile["username"]  # regex-validated at register
+        if username not in agents:
+            db = (os.path.join(data_dir, username + ".db")
+                  if data_dir else ":memory:")
+            agents[username] = Aanvi(db)
+        return agents[username]
+
     class Handler(BaseHTTPRequestHandler):
-        def _send(self, status, body, content_type):
+        def _send(self, status, body, content_type, cookie=None):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
             self.end_headers()
             self.wfile.write(body)
 
         def _send_json(self, status, payload):
+            cookie = None
+            if isinstance(payload, dict):
+                token = payload.pop("_set_cookie", None)
+                if token:
+                    cookie = (f"aanvi_session={token}; HttpOnly; "
+                              "SameSite=Lax; Path=/; Max-Age=604800")
+                elif payload.pop("_clear_cookie", None):
+                    cookie = ("aanvi_session=; HttpOnly; SameSite=Lax; "
+                              "Path=/; Max-Age=0")
             self._send(status, json.dumps(payload, default=str).encode(),
-                       "application/json")
+                       "application/json", cookie)
+
+        def _token(self):
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                return auth[len("Bearer "):].strip()
+            for part in self.headers.get("Cookie", "").split(";"):
+                name, _, value = part.strip().partition("=")
+                if name == "aanvi_session":
+                    return value
+            return None
 
         def do_GET(self):
             path = self.path.split("?", 1)[0]
@@ -187,7 +309,10 @@ def make_server(host="127.0.0.1", port=8765, agent=None):
                 self._send_json(400, {"error": "body must be a JSON object"})
                 return
             try:
-                with lock:  # one agent, serialized commands
+                with lock:  # serialized: profiles/agents stay consistent
+                    token = self._token()
+                    profile = profiles.profile_for_token(token)
+                    agent = agent_for(profile)
                     if path == "/command":
                         if not isinstance(data.get("text"), str):
                             self._send_json(
@@ -195,7 +320,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None):
                             return
                         result = agent.command(data["text"])
                     else:
-                        result = handle_api(agent, path, data)
+                        result = handle_api(agent, path, data, {
+                            "profiles": profiles, "llm": llm,
+                            "profile": profile, "token": token})
             except KeyError:
                 self._send_json(404, {"error": "not found"})
                 return
@@ -211,7 +338,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None):
 
 
 if __name__ == "__main__":
-    server = make_server()
+    data_dir = os.environ.get("AANVI_DATA_DIR", "data")
+    os.makedirs(data_dir, exist_ok=True)
+    server = make_server(data_dir=data_dir)
     print("AI Portfolio UI on http://127.0.0.1:8765 (Ctrl-C to stop)")
     try:
         server.serve_forever()
