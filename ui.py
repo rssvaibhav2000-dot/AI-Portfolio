@@ -10,8 +10,8 @@ INDEX_HTML = r"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AANVI — AI Portfolio</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AANVI: AI Portfolio</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <meta name="theme-color" content="#121724">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -213,7 +213,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .wizard ol{margin:8px 0;padding-left:20px}
 .wizard li{margin:6px 0}
 @media(prefers-reduced-motion:reduce){.orb{animation:none!important}}
-/* talk-first home + browser */
+/* talk first home + browser */
 .talk-hero{display:flex;gap:20px;align-items:center;flex-wrap:wrap}
 .talk-hero .orb{width:92px;height:92px}
 .big-talk{font-size:19px;padding:16px 28px;border-radius:999px;font-weight:800}
@@ -227,6 +227,56 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .watch-frame{width:100%;aspect-ratio:16/9;border:1px solid var(--line);border-radius:18px;background:#000}
 #wControls[hidden],#wCheckRow[hidden]{display:none}
 .watch-clock{font-size:28px;font-weight:800;font-variant-numeric:tabular-nums}
+/* NEAR cinema: fullscreen means only the screen. Everything else
+   goes black and blank; controls fade away until touched. */
+.watch-stage{position:relative;background:#000;border-radius:18px;overflow:hidden}
+.watch-stage[hidden]{display:none}
+.watch-stage .watch-frame{border:0;border-radius:0;display:block}
+.watch-overlay{display:flex;gap:8px;flex-wrap:wrap;align-items:center;
+ justify-content:center;padding:10px;background:#000}
+.watch-overlay button{background:rgba(20,24,38,.88);color:#fff;
+ border:1px solid rgba(255,255,255,.28)}
+#wExitFs{display:none}
+.watch-cinema-info{color:#fff;text-align:center;padding:28px 20px}
+.watch-cinema-info .watch-clock{font-size:min(18vw,96px);display:block}
+body.cinema-open{overflow:hidden}
+.watch-stage.cinema,.watch-stage:fullscreen{position:fixed;inset:0;
+ z-index:200;border-radius:0;background:#000;display:flex;
+ align-items:center;justify-content:center;width:100%;height:100%}
+.watch-stage.cinema #wPlayerWrap,.watch-stage:fullscreen #wPlayerWrap{
+ width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.watch-stage.cinema .watch-frame,.watch-stage:fullscreen .watch-frame{
+ width:min(100vw,177.78vh);height:min(100vh,56.25vw);aspect-ratio:auto}
+.watch-stage.cinema .watch-overlay,.watch-stage:fullscreen .watch-overlay{
+ position:absolute;left:0;right:0;bottom:0;padding:16px;
+ background:linear-gradient(transparent,rgba(0,0,0,.85));
+ opacity:0;pointer-events:none;transition:opacity .25s ease}
+.watch-stage.cinema.show-controls .watch-overlay,
+.watch-stage:fullscreen.show-controls .watch-overlay{
+ opacity:1;pointer-events:auto}
+.watch-stage.cinema #wExitFs,.watch-stage:fullscreen #wExitFs{display:inline-block}
+.watch-stage.cinema #wPlayerWrap:empty,.watch-stage:fullscreen #wPlayerWrap:empty{display:none}
+.watch-stage.cinema .watch-cinema-info,.watch-stage:fullscreen .watch-cinema-info{margin:auto}
+.watch-stage.cinema #wFullscreen,.watch-stage:fullscreen #wFullscreen{display:none}
+/* floating partner camera over the film */
+.cam-float{position:absolute;top:12px;right:12px;z-index:6;
+ width:min(44%,260px);aspect-ratio:4/3;background:#0b0f1e;
+ border:1px solid rgba(255,255,255,.35);border-radius:16px;
+ overflow:hidden;box-shadow:0 14px 40px rgba(0,0,0,.55);
+ touch-action:none;cursor:grab}
+.cam-float[hidden]{display:none}
+.cam-float video{width:100%;height:100%;object-fit:cover;display:block}
+.cam-self{position:absolute;left:8px;top:8px;width:30%;aspect-ratio:4/3;
+ border-radius:10px;overflow:hidden;border:1px solid rgba(255,255,255,.4)}
+.cam-self video{transform:scaleX(-1)}
+.cam-wait{position:absolute;inset:0;display:flex;align-items:center;
+ justify-content:center;text-align:center;color:#dbe4ff;padding:12px;
+ font-size:13px;background:radial-gradient(circle at 50% 35%,#24304f,#0b0f1e)}
+.cam-wait[hidden]{display:none}
+.cam-bar{position:absolute;right:8px;bottom:8px;display:flex;gap:6px}
+.cam-bar button{min-height:34px;padding:3px 9px;border-radius:999px;
+ background:rgba(10,14,28,.78);color:#fff;white-space:nowrap;
+ border:1px solid rgba(255,255,255,.35);font-size:12px}
 .browser-frame{width:100%;height:62vh;min-height:380px;border:1px solid var(--line);
  border-radius:18px;background:#fff}
 .browser-bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -250,7 +300,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
 .cap-card ul{margin:8px 0;padding-left:18px}
 .cap-card li{margin:4px 0}
 .cap-card .limit{color:var(--muted);font-size:12.5px}
-/* first-open onboarding: profile before homepage.
+/* first open onboarding: profile before homepage.
    A scene, not a stock login box: Aanvi at the centre, her fourteen
    ways of helping orbiting her, and your profile form beside her. */
 .onboarding{position:fixed;inset:0;z-index:60;display:grid;place-items:center;
@@ -288,14 +338,20 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
  backdrop-filter:blur(8px);animation:orbitFloat 5.5s ease-in-out infinite}
 .orbit-chip i{width:7px;height:7px;border-radius:50%;background:var(--chip,#ffb454);flex:none}
 @keyframes orbitFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
-.oc-today{left:9%;top:15%;--chip:#ffd98a}
-.oc-glance{right:8%;top:13%;--chip:#57d9c5;animation-delay:.7s}
-.oc-near{left:5%;top:44%;--chip:#ff7a93;animation-delay:1.3s}
-.oc-fintrace{right:5%;top:42%;--chip:#ffb454;animation-delay:.4s}
-.oc-study{left:12%;bottom:21%;--chip:#c9a7ff;animation-delay:1.8s}
-.oc-learn{right:11%;bottom:23%;--chip:#8ad6ff;animation-delay:1s}
-.oc-buywise{left:34%;top:6%;--chip:#ffd98a;animation-delay:2.2s}
-.oc-browser{right:30%;bottom:12%;--chip:#57d9c5;animation-delay:1.6s}
+.oc-today{left:20%;top:7%;--chip:#ffd98a}
+.oc-aanvi{left:36%;top:3%;--chip:#ff7a93;animation-delay:.9s}
+.oc-browser{left:59%;top:7%;--chip:#57d9c5;animation-delay:1.6s}
+.oc-glance{right:8%;top:18%;--chip:#57d9c5;animation-delay:.7s}
+.oc-grow{left:8%;top:18%;--chip:#ffd98a;animation-delay:2s}
+.oc-profile{right:3%;top:34%;--chip:#c9a7ff;animation-delay:1.1s}
+.oc-near{left:3%;top:34%;--chip:#ff7a93;animation-delay:1.3s}
+.oc-fintrace{right:3%;top:51%;--chip:#ffb454;animation-delay:.4s}
+.oc-worldlens{left:2%;top:51%;--chip:#8ad6ff;animation-delay:1.9s}
+.oc-overlay{right:8%;top:67%;--chip:#ffd98a;animation-delay:.2s}
+.oc-buywise{left:8%;top:67%;--chip:#ffd98a;animation-delay:2.2s}
+.oc-apps{left:60%;top:77%;--chip:#57d9c5;animation-delay:1.4s}
+.oc-study{left:21%;top:77%;--chip:#c9a7ff;animation-delay:1.8s}
+.oc-learn{left:39%;top:81%;--chip:#8ad6ff;animation-delay:1s}
 .scene-line{position:absolute;left:26px;right:26px;bottom:24px;z-index:2;margin:0;
  text-align:center;color:#f3ddc4;font-size:15px;line-height:1.5}
 .scene-line b{color:#fff3df}
@@ -320,7 +376,6 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);outline:none;
  .onboard-scene .orb{width:84px;height:84px;margin-bottom:34px}
  .orbit-ring.r1{width:176px;height:176px}.orbit-ring.r2{width:262px;height:262px}
  .orbit-chip{font-size:10.5px;padding:5px 10px}
- .oc-buywise,.oc-browser{display:none}
  .scene-line{bottom:14px;font-size:13.5px}
  .onboard-form{padding:24px 22px 20px}
  .onboard-card h2{font-size:27px}}
@@ -368,6 +423,106 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px rgba(255,180,84,.20
 .tag.info{background:rgba(255,180,84,.16);color:var(--accent)}
 .via.aanvi{color:var(--accent);border-color:var(--accent)}
 
+
+/* Short copy, purpose built for phone and web. */
+html{-webkit-text-size-adjust:100%}
+body{overflow-x:hidden}
+header,nav,main,footer{width:min(1280px,100%)}
+main,footer{margin-inline:auto}
+.grid>* ,.card,.cap-card,.hero{min-width:0}
+.hero p,.card p,.cap-card p{max-width:62ch}
+.row>*{min-width:0}
+.row input,.row select,.row textarea{flex:1 1 180px}
+button{max-width:100%;white-space:normal}
+table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+pre,iframe,img,video{max-width:100%}
+.caps-grid{grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr))}
+.module-talk input{flex:1 1 220px}
+.onboarding{height:100dvh;padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))}
+.onboard-card{max-height:100%}
+.onboard-form{min-width:0}
+@media(min-width:1024px){
+ .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .hero{padding:26px 30px}
+ .onboard-form{overflow:auto}
+}
+@media(max-width:820px){
+ header{gap:10px;padding-top:18px}
+ header .pill{order:3}
+ nav{scrollbar-width:none;scroll-snap-type:x proximity}
+ nav::-webkit-scrollbar{display:none}
+ nav button{scroll-snap-align:start}
+ main{padding-bottom:28px}
+ .grid{gap:12px}
+ .card{padding:17px}
+ .hero{padding:18px}
+ .hero h2{font-size:24px}
+ .talk-hero{gap:14px}
+ .talk-hero .orb{width:68px;height:68px}
+ .big-talk{width:100%;padding:15px 18px}
+ .module-talk{padding:13px}
+ .module-talk .row{display:grid;grid-template-columns:1fr auto}
+ .module-talk [data-talk]{grid-column:1/-1;width:100%}
+ .browser-frame{height:58dvh;min-height:320px}
+ .bubble{max-width:92%}
+ .onboarding{place-items:start center;padding:10px}
+ .onboard-card{border-radius:24px}
+ .onboard-scene{min-height:196px;padding:16px}
+ .onboard-scene .orb{width:72px;height:72px;margin-bottom:30px}
+ .orbit-ring.r1{width:150px;height:150px}
+ .orbit-ring.r2{width:224px;height:224px}
+ .scene-line{left:16px;right:16px;bottom:12px}
+ .onboard-form{padding:21px 19px 18px}
+ .onboard-promises{gap:6px;margin-top:12px}
+}
+@media(max-width:420px){
+ header,nav,main,footer{padding-left:13px;padding-right:13px}
+ .logo{width:44px;height:44px}
+ header h1{font-size:23px}
+ .card{padding:15px;border-radius:17px}
+ .row{gap:7px}
+ .row button{flex:1 1 auto}
+ .module-talk .row{grid-template-columns:1fr}
+ .module-talk [data-talk-ask]{width:100%}
+ .orbit-chip{font-size:9.5px;padding:4px 8px;letter-spacing:.8px}
+ .oc-near{left:2%}.oc-fintrace{right:2%}
+ .oc-study{left:5%}.oc-learn{right:5%}
+}
+/* Onboarding on a phone: all fourteen modules, none hidden.
+   The orbit becomes a readable chip cloud under her orb. */
+@media(max-width:820px){
+ .onboard-scene{display:flex;flex-wrap:wrap;justify-content:center;
+  align-content:flex-start;gap:7px;min-height:0;padding:18px 14px 16px}
+ .onboard-scene .orb{flex:0 0 64px;width:64px;height:64px;
+  margin:0 calc(50% - 32px) 8px}
+ .orbit-ring{display:none}
+ .orbit-chip{position:static;display:flex;animation:none;
+  font-size:10.5px;padding:6px 9px;letter-spacing:.7px}
+ .scene-line{position:static;flex:1 1 100%;margin-top:9px;font-size:13px}
+}
+@media(max-width:420px){
+ .onboard-scene{gap:6px;padding:15px 10px 14px}
+ .orbit-chip{font-size:10px;padding:5px 8px;letter-spacing:.6px}
+ .scene-line{font-size:12.5px}
+}
+
+@media (max-width:820px){
+ header{gap:8px;padding:12px 2px 8px}
+ header .spacer{display:none}
+ header>div:nth-child(2){flex:1 1 calc(100% - 62px);min-width:0}
+ header .pill{font-size:11px;padding:5px 8px}
+ header button{padding:7px 10px;flex:1 1 auto}
+ #llmPill,#netPill{display:none}
+ .scene-line{font-size:15px;bottom:10px}
+ .talk-hero{flex-wrap:nowrap;gap:12px;align-items:flex-start}
+ .talk-hero .orb{width:58px;height:58px;flex:0 0 58px}
+ .talk-hero .greeting{min-width:0}
+}
+@media (max-width:420px){
+ header>div:nth-child(2) h1{font-size:21px}
+ header>div:nth-child(2) p{font-size:12px}
+ .talk-hero .row button{padding:9px 11px}
+}
 </style>
 </head>
 <body>
@@ -381,32 +536,35 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px rgba(255,180,84,.20
    <div class="orbit-ring r2"></div><div class="orbit-ring r1"></div>
    <div class="orb"></div>
    <span class="orbit-chip oc-today"><i></i>TODAY</span>
+   <span class="orbit-chip oc-aanvi"><i></i>AANVI</span>
+   <span class="orbit-chip oc-browser"><i></i>BROWSER</span>
    <span class="orbit-chip oc-glance"><i></i>GLANCE</span>
    <span class="orbit-chip oc-near"><i></i>NEAR</span>
    <span class="orbit-chip oc-fintrace"><i></i>FINTRACE</span>
-   <span class="orbit-chip oc-study"><i></i>STUDY</span>
-   <span class="orbit-chip oc-learn"><i></i>LEARN</span>
+   <span class="orbit-chip oc-worldlens"><i></i>WORLDLENS</span>
    <span class="orbit-chip oc-buywise"><i></i>BUYWISE</span>
-   <span class="orbit-chip oc-browser"><i></i>BROWSER</span>
-   <p class="scene-line">Fourteen ways she helps, orbiting one person.
-   <b>That person is about to be you.</b></p>
+   <span class="orbit-chip oc-overlay"><i></i>OVERLAY</span>
+   <span class="orbit-chip oc-apps"><i></i>APPS</span>
+   <span class="orbit-chip oc-learn"><i></i>LEARN</span>
+   <span class="orbit-chip oc-study"><i></i>STUDY</span>
+   <span class="orbit-chip oc-grow"><i></i>GROW</span>
+   <span class="orbit-chip oc-profile"><i></i>PROFILE</span>
+   <p class="scene-line">Fourteen ways to help <b>you.</b></p>
   </div>
   <div class="onboard-form">
    <h2 id="onboardTitle">Hi, I'm Aanvi.</h2>
-   <p class="lede" id="onboardLede">Before we start, make this space yours —
-   your own memory, tasks and day, kept separate from everyone else's.
-   It takes under a minute, and it stays private.</p>
+   <p class="lede" id="onboardLede">Before we start, make this space yours. It stays private.</p>
    <ul class="onboard-promises">
-    <li>Everything you do here stays on your profile</li>
-    <li>She learns your name, tone and language from day one</li>
-    <li>Talk to her, or type — in every corner of the app</li>
+    <li>Your space stays yours</li>
+    <li>She learns how you like things</li>
+    <li>Talk or type anywhere</li>
    </ul>
   <div id="onboardCreateFields">
    <label for="oName">What should Aanvi call you?</label>
    <input id="oName" autocomplete="name" placeholder="Your name">
   </div>
   <label for="oUser">Username</label>
-  <input id="oUser" autocomplete="username" placeholder="your-username">
+  <input id="oUser" autocomplete="username" placeholder="username">
   <label for="oPass">Password (8+ characters)</label>
   <input id="oPass" type="password" autocomplete="new-password">
   <div id="onboardPrefs">
@@ -418,11 +576,9 @@ input:focus,textarea:focus,select:focus{box-shadow:0 0 0 4px rgba(255,180,84,.20
    <option value="calm">Calm</option><option value="direct">Direct</option></select>
   </div>
   <button class="primary" id="oSubmit">Create my profile</button>
-  <button class="onboard-alt" id="oToggle">I already have a profile — log in</button>
+  <button class="onboard-alt" id="oToggle">I already have a profile: log in</button>
   <button class="onboard-guest" id="oGuest">Continue as guest</button>
-  <p class="onboard-note">Guest space is shared on this Aanvi — anyone with
-  this address can see it. A profile keeps yours separate, and she learns
-  how <i>you</i> like things from day one.</p>
+  <p class="onboard-note">Guest space is shared. A profile keeps yours separate.</p>
   <div class="out onboard-out" id="oOut" role="status" aria-live="polite"></div>
   </div>
  </div>
@@ -440,7 +596,7 @@ try{
   <div class="logo">A</div>
   <div>
     <h1>AANVI · AI Portfolio</h1>
-    <p>Your assistant, your memory, and a second pair of eyes on your money.</p>
+    <p>Your assistant and memory.</p>
   </div>
   <div class="spacer"></div>
   <span class="pill"><b>●</b> private · stays on this device</span>
@@ -454,45 +610,38 @@ try{
 
 <nav id="tabs" role="tablist" aria-label="Sections"></nav>
 <main id="main" tabindex="-1"><div id="panels"></div></main>
-<footer>Everything here stays on this device. Nothing is sent, paid or deleted without your OK.
-<details><summary>For the curious — how it works, honestly</summary>
-<p>Aanvi follows simple rules you can predict, memory search matches by meaning,
-and money checks look for repeats and unusual amounts. Smarter answers are
-optional: connect a free helper that runs on this device (see PROFILE).
-Voice uses your browser's listening and speaking tools. Glasses and controlling
-other devices are future plans, not features yet. Anything important waits for
-your approval — Aanvi never does it on her own.</p></details></footer>
+<footer>Private on this device. Important actions wait for your OK.<details><summary>How it works</summary><p>Simple rules, memory search and money checks. Smarter answers are optional. Voice uses your browser. Glasses are a future plan.</p></details></footer>
 
 <script>
 const MODULES = [
  {id:"today", name:"TODAY", tag:"your day at a glance",
-  blurb:"Tap Talk and just speak — reminders, memories, lists, browser, your daily brief. Everything else is one tap below."},
+  blurb:"Your day, reminders and brief."},
  {id:"aanvi", name:"AANVI", tag:"your assistant",
-  blurb:"Just ask in plain words — every module answers through her, no switching screens: remember …, teach me Spanish, compare prices …, share with Partner: …, check amounts …, show my mail. Each module keeps the history of what she did there."},
+  blurb:"Ask in plain words. She acts for you."},
  {id:"browser", name:"BROWSER", tag:"the web, inside Aanvi",
-  blurb:"Open sites and search without leaving Aanvi — or just say \u201copen youtube.com\u201d / \u201csearch web for trains\u201d while talking. She can also watch a public page for you in the background and tell you when something appears. Read-only: she never logs in, buys, books or sends anything alone."},
+  blurb:"Browse here. She can watch pages for you."},
  {id:"glance", name:"GLANCE", tag:"your memory",
-  blurb:"Save what matters and find it later in your own words — no need to remember exactly how you said it. You choose what stays visible."},
+  blurb:"Save what matters. Find it later."},
  {id:"near", name:"NEAR", tag:"share with someone close",
-  blurb:"Long-distance, together: plan dates in both cities, watch films, play and create games, answer the daily prompt. Nothing is shared until the other person says yes."},
+  blurb:"Dates, films and games together."},
  {id:"fintrace", name:"FINTRACE", tag:"check your money",
-  blurb:"Upload a bank statement or a list of payments. We point out entries that look odd. Bills due — spotted in Gmail or told to Aanvi — live on TODAY: approve one and she prepares your bank handoff; you pay in your own bank. She never links your bank or moves money."},
+  blurb:"Check statements and bills due."},
  {id:"worldlens", name:"WORLDLENS", tag:"understand foreign words",
-  blurb:"Type words you don't know and get plain meanings back."},
+  blurb:"Plain meanings for foreign words."},
  {id:"buywise", name:"BUYWISE", tag:"compare true prices",
-  blurb:"Type what you want to buy — Aanvi searches shops, lines up their links and prices, and ranks by what you really pay, delivery included. Or compare offers you already have."},
+  blurb:"Find the best delivered price."},
  {id:"overlay", name:"OVERLAY", tag:"simple cards, at a glance",
-  blurb:"One clear card with only what matters right now. Nothing else competing for attention."},
+  blurb:"One clear card. Only what matters."},
  {id:"apps", name:"APPS", tag:"connect your other apps",
-  blurb:"Tap Connect, sign in with that app, done. Aanvi can then read a little of it for you — recent mail, what is coming up, your files. Nothing is sent, posted or deleted, and Disconnect removes your key from this device."},
+  blurb:"Connect apps. She reads only."},
  {id:"learn", name:"LEARN", tag:"any language, talk and learn",
-  blurb:"Basic to expert (A1–C2), taught by talking: listen, repeat, answer out loud, get corrected gently. Built-in phrase packs for major languages; connect a brain and she teaches any language richly."},
+  blurb:"Learn by talking, basic to expert."},
  {id:"study", name:"STUDY", tag:"student · research · professor",
-  blurb:"Upload your material for a finish-early plan, quizzes and question papers, plus assignments, flashcards, honest citations and language progress. She helps you learn — she never writes work to submit as your own or invents a source."},
+  blurb:"Plans, quizzes and latest sources."},
  {id:"grow", name:"GROW", tag:"she grows with you",
-  blurb:"Missing a feature? Ask for it. Aanvi drafts a proposal, sandbox-tests it without touching your data, and installs nothing until you review and approve. Installed skills are safe recipes, never code she wrote and runs alone."},
+  blurb:"Ask for a feature. Approve it first."},
  {id:"profile", name:"PROFILE", tag:"your account",
-  blurb:"Make it yours: your own private space, smarter answers if you want them, and take everything with you to another device."},
+  blurb:"Your space, brain and data."},
 ];
 const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -508,7 +657,7 @@ async function api(path, body){
       const q = JSON.parse(localStorage.getItem("aanvi-offline-queue") || "[]");
       q.push(body.text);
       localStorage.setItem("aanvi-offline-queue", JSON.stringify(q));
-      return {result:{reply:"You're offline — I've kept that safe and I'll do it the moment we're back.", chat:true, emotion:"calm"},
+      return {result:{reply:"You're offline: I've kept that safe and I'll do it the moment we're back.", chat:true, emotion:"calm"},
               state:null, queued:true};
     }
     throw new Error("offline");
@@ -528,7 +677,7 @@ function netStatus(){
   const q = JSON.parse(localStorage.getItem("aanvi-offline-queue") || "[]");
   $("#netPill").textContent = navigator.onLine
     ? (q.length ? q.length + " waiting to sync" : "online")
-    : "offline — Aanvi keeps your words safe";
+    : "offline: Aanvi keeps your words safe";
 }
 window.addEventListener("online", () => { netStatus(); flushOfflineQueue(); });
 window.addEventListener("offline", netStatus);
@@ -538,7 +687,7 @@ const FRIENDLY = [
  [/not a PDF/i, "That file isn't a PDF. Please choose a PDF or CSV file."],
  [/CSV/i, "We couldn't read that file. Please check it's a CSV list of payments."],
  [/sync bundle/i, "That isn't a data file from Aanvi. Please choose the file you downloaded here."],
- [/username: 3-32/i, "Pick a username with 3–32 letters or numbers."],
+ [/username: 3-32/i, "Use 3 to 32 letters or numbers."],
  [/log in first/i, "Please log in first."],
  [/expected|unknown .* action|HTTP/i, "Something went wrong. Please try again."],
 ];
@@ -564,7 +713,7 @@ const TALK_HINTS = {
   overlay:"show overlay",
   apps:"which apps are connected",
   learn:"teach me German",
-  study:"quiz me",
+  study:"I am done studying",
   grow:"I wish you could track water glasses",
   profile:"my profile",
 };
@@ -588,15 +737,13 @@ MODULES.forEach(m => {
    <div class="row"><button class="primary" data-talk="${m.id}"
      aria-label="Talk in ${m.name}">🎙 Talk in ${m.name}</button>
     <input data-talk-input="${m.id}" aria-label="Or type to ${m.name}"
-     placeholder="Or type here — try: ${esc(TALK_HINTS[m.id] || "")}">
+     placeholder="Type here. Try: ${esc(TALK_HINTS[m.id] || "")}">
     <button data-talk-ask="${m.id}">Ask</button></div>
-   <p class="muted small" style="margin:8px 0 0">Tap Talk and just speak — try
-    “${esc(TALK_HINTS[m.id] || "")}”. She does it here and speaks back.
-    Listening only starts when you tap; nothing is always-on.</p>
+   <p class="muted small" style="margin:8px 0 0">Tap Talk or type. Listening only starts when you tap.</p>
    <div class="out talk-out" id="talk-out-${m.id}" aria-live="polite"></div>
   </div><div id="body-${m.id}"></div>
-  <div class="card history-card"><h3>🕘 ${m.name} history <span>everything done here — asked through Aanvi, or done on this screen</span></h3>
-  <div class="out" id="history-${m.id}"><p class="muted">Nothing yet. Ask Aanvi, or use this screen — it will show up here.</p></div>
+  <div class="card history-card"><h3>🕘 ${m.name} history <span>asked or done here</span></h3>
+  <div class="out" id="history-${m.id}"><p class="muted">Nothing yet.</p></div>
   <div class="row"><button class="mini" data-history-clear="${m.id}">Clear ${m.name} history</button></div></div>`;
   panels.appendChild(s);
 });
@@ -610,7 +757,7 @@ function renderHistory(byModule){
           `<li><span class="grow">${esc(h.summary)}</span>` +
           `<span class="via ${esc(h.via)}">${h.via === "aanvi" ? "via Aanvi" : esc(h.via)}</span>` +
           `<span class="muted small">${esc(String(h.when || "").replace("T", " "))}</span></li>`).join("") + "</ul>"
-      : "<p class='muted'>Nothing yet. Ask Aanvi, or use this screen — it will show up here.</p>";
+      : "<p class='muted'>Nothing yet.</p>";
   });
 }
 async function loadHistory(){
@@ -662,7 +809,7 @@ $("#body-today").innerHTML = `
 <div class="card" style="margin-bottom:16px"><div class="talk-hero">
  <div class="orb" id="homeOrb" aria-hidden="true"></div>
  <div style="flex:1;min-width:240px"><h3 id="greeting" style="font-size:21px">Hello.</h3>
- <p class="muted small" id="greetingSub">One tap, then talk. Reminders, memories, lists, the browser, your brief — she does it while you speak. Nothing important happens without your OK.</p>
+ <p class="muted small" id="greetingSub">Tap Talk. She helps while you speak.</p>
  <div class="row"><button class="primary big-talk" id="homeTalk">🎙 Talk to Aanvi</button>
  <button id="homeBrief">☀ Daily brief</button>
  <button id="homeBrowser">🌐 Browser</button>
@@ -687,10 +834,10 @@ $("#body-today").innerHTML = `
  <div class="out" id="payHandoff" aria-live="polite"></div>
  <div class="row"><button class="primary" id="payGmail">✉ Scan Gmail for bills</button>
  <button id="payPasteToggle">Paste a bill</button>
- <span class="muted small">Approve prepares a bank handoff sheet — Aanvi never links your bank, never sees your PIN, and never pays. You confirm in your own bank app, then mark paid here.</span></div>
+ <span class="muted small">Approve prepares details. She never links your bank.</span></div>
  <div id="payPaste" hidden>
   <label>Paste the bill or email text</label>
-  <textarea id="payText" placeholder="Invoice from City Power: €84.20 due 30 Dec, ref INV-1042"></textarea>
+  <textarea id="payText" placeholder="Invoice from City Power: 84.20 due 30 Dec"></textarea>
   <div class="row"><button class="primary" id="payImport">Add to dashboard</button></div>
   <label>…or add it yourself</label>
   <div class="row"><input id="payPayee" aria-label="Payee" placeholder="Who is it to?">
@@ -704,13 +851,13 @@ $("#body-today").innerHTML = `
  <div class="card"><h3>Add something</h3>
   <div class="row" style="margin-top:0"><input id="tAdd" aria-label="New task" placeholder="book dentist tomorrow">
   <button class="primary" id="tAddGo">Add task</button></div>
-  <details><summary>More options — pick a date</summary>
+  <details><summary>More options: pick a date</summary>
    <div class="row"><input type="date" id="tDue" aria-label="Due date">
    <select id="tPriority" aria-label="Importance">
      <option value="normal">Normal</option><option value="high">Important</option>
      <option value="low">Low</option></select></div></details>
   <div class="chips">${["remind me to call mum tomorrow","add task pay rent today","add Milk to Groceries","today"].map(c=>`<button class="chip" data-today-cmd="${esc(c)}">${esc(c)}</button>`).join("")}</div>
-  <label>Find anything — memories, tasks, lists <span class="muted">(press / anywhere)</span></label>
+  <label>Find anything: memories, tasks, lists <span class="muted">(press / anywhere)</span></label>
   <div class="row" style="margin-top:0"><input id="tSearch" aria-label="Search everything" placeholder="passport, dentist, milk…">
   <button id="tSearchGo">Search</button></div>
   <div class="out" id="tSearchOut" style="margin-top:10px"></div></div>
@@ -738,7 +885,7 @@ function renderToday(t){
     section("Waiting for your OK", t.approvals_waiting, ledgerLi) +
     section("Pinned memories", t.pinned_memories, m => `<li>📌 ${esc(m.text)}</li>`) +
     section("Recent memories", t.recent_memories, m => `<li>${esc(m.text)}</li>`) ||
-    "<p class='muted'>Nothing yet — add a task, or try the sample data.</p>";
+    "<p class='muted'>Nothing yet: add a task, or try the sample data.</p>";
 }
 async function refreshToday(){
   const r = await api("/api/today", {});
@@ -751,7 +898,7 @@ function renderReminders(items){
      <span class="muted small">${esc(r.when.replace("T"," "))}${r.due_now ? " · now" : ""}</span></span>
      <button class="mini" data-rem-snooze="${r.id}">Snooze 10m</button>
      <button class="mini" data-rem-done="${r.id}">Done</button></li>`).join("") + "</ul>"
-    : "No reminders yet — add one, or talk to Aanvi.";
+    : "No reminders yet: add one, or talk to Aanvi.";
   document.querySelectorAll("[data-rem-snooze]").forEach(b => b.onclick = async () => {
     renderState((await api("/api/reminders", {action:"snooze", id:Number(b.dataset.remSnooze), minutes:10})).state); });
   document.querySelectorAll("[data-rem-done]").forEach(b => b.onclick = async () => {
@@ -767,7 +914,7 @@ function renderPayments(summary){
   const totals = Object.entries(summary.totals || {})
     .map(([cur,total]) => payMoney({currency:cur, amount:total})).join(" + ");
   el.innerHTML = items.length
-    ? (totals ? `<p><b>${esc(totals)} due</b> <span class="muted small">approve one and Aanvi prepares your bank handoff — nothing is paid here</span></p>` : "")
+    ? (totals ? `<p><b>${esc(totals)} due</b> <span class="muted small">approve one and Aanvi prepares your bank handoff: nothing is paid here</span></p>` : "")
       + "<ul class='clean'>" + items.map(e => {
         const overdue = e.due && e.due < today && e.status === "due";
         const src = e.source === "gmail" ? "✉ from Gmail"
@@ -792,7 +939,7 @@ function renderPayments(summary){
         `<div class="card" style="margin:10px 0"><h3>🏦 Bank handoff <span>nothing paid yet</span></h3>
          <pre style="white-space:pre-wrap">${esc(r.handoff)}</pre>
          <div class="row"><button id="payCopy">Copy handoff</button>
-         <button class="primary" data-pay-paid="${r.payment.id}">I paid in my bank — mark paid</button></div></div>`;
+         <button class="primary" data-pay-paid="${r.payment.id}">I paid in my bank: mark paid</button></div></div>`;
       $("#payCopy").onclick = () => navigator.clipboard.writeText(r.handoff);
       bindPayPaid($("#payHandoff"));
     }catch(e){ fail($("#payHandoff"), e); }
@@ -804,7 +951,7 @@ function renderPayments(summary){
 function bindPayPaid(root){
   root.querySelectorAll("[data-pay-paid]").forEach(b => b.onclick = async () => {
     const r = await api("/api/payments", {action:"mark_paid", id:Number(b.dataset.payPaid)});
-    $("#payHandoff").innerHTML = "<p>✅ Marked paid. You paid in your bank — Aanvi only kept the record.</p>";
+    $("#payHandoff").innerHTML = "<p>✅ Marked paid. You paid in your bank: Aanvi only kept the record.</p>";
     renderState(r.state);
   });
 }
@@ -813,7 +960,7 @@ $("#payGmail").onclick = async () => {
   try{
     const r = await api("/api/payments", {action:"gmail_scan"});
     renderState(r.state);
-    $("#payHandoff").innerHTML = `<p>✉ Scanned ${r.scanned} bill-like email(s): ${r.added.length} new due payment(s) added${r.skipped ? ", " + r.skipped + " already known" : ""}. Check each against its invoice before approving.</p>`;
+    $("#payHandoff").innerHTML = `<p>✉ Scanned ${r.scanned} bill like email(s): ${r.added.length} new due payment(s) added${r.skipped ? ", " + r.skipped + " already known" : ""}. Check each against its invoice before approving.</p>`;
   }catch(e){ fail($("#payHandoff"), e); }
   btn.disabled = false; btn.textContent = "✉ Scan Gmail for bills";
 };
@@ -859,7 +1006,7 @@ $("#remAdd").onclick = async () => {
   $("#remText").value = ""; renderState(r.state);
 };
 /* due-reminder nudges while the app is open (phone truth: a closed
-   app cannot wake itself — see docs/HOME-SCREEN-AND-BROWSER.md) */
+   app cannot wake itself: see docs/HOME-SCREEN-AND-BROWSER.md) */
 const notifiedReminders = new Set();
 function checkReminderNudges(items){
   (items || []).filter(r => r.due_now).forEach(r => {
@@ -878,15 +1025,15 @@ $("#notifyBtn").onclick = async () => {
   const permission = await Notification.requestPermission();
   $("#notifyBtn").textContent = permission === "granted"
     ? "🔔 Notifications on (while Aanvi is open)"
-    : "Notifications off — reminders still show here";
+    : "Notifications off: reminders still show here";
 };
 setInterval(() => { if(!document.hidden) refreshToday().catch(() => {}); }, 60000);
-/* one-click install where the platform allows it */
+/* one click install where the platform allows it */
 let installPrompt = null;
 window.addEventListener("beforeinstallprompt", e => {
   e.preventDefault(); installPrompt = e;
   $("#installBtn").hidden = false;
-  $("#installNote").textContent = "One tap installs Aanvi like an app — no terminal, no code.";
+  $("#installNote").textContent = "One tap installs Aanvi like an app.";
 });
 $("#installBtn").onclick = async () => {
   if(!installPrompt) return;
@@ -894,7 +1041,7 @@ $("#installBtn").onclick = async () => {
   const choice = await installPrompt.userChoice;
   if(choice.outcome === "accepted"){
     $("#installBtn").hidden = true;
-    $("#installNote").textContent = "Installed. Aanvi now lives on your home screen — tap her icon and talk.";
+    $("#installNote").textContent = "Installed. Tap her icon and talk.";
   }
   installPrompt = null;
 };
@@ -904,9 +1051,9 @@ $("#installBtn").onclick = async () => {
   const note = $("#installNote"); if(!note) return;
   if(standalone) note.textContent = "You are in the installed app. Tap Talk and speak.";
   else if(/iphone|ipad/i.test(navigator.userAgent))
-    note.innerHTML = "iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>. Apple allows no one-tap install button — that is the whole install, no code.";
+    note.innerHTML = "iPhone: tap <b>Share</b> → <b>Add to Home Screen</b>. Apple allows no one tap install button: that is the whole install, no code.";
   else if(location.protocol !== "https:" && !/^(localhost|127\.)/.test(location.hostname))
-    note.innerHTML = "For one-tap install, open Aanvi over <b>HTTPS</b> (the free deploy button in PROFILE) — browsers refuse installs from plain local addresses. A home-screen shortcut still works from the browser menu.";
+    note.innerHTML = "Install needs <b>HTTPS</b>. Use PROFILE to deploy free.";
   else note.textContent = "Browser menu → Install app puts Aanvi on your home screen. No terminal, no code.";
 })();
 $("#tAddGo").onclick = async () => { if(!$("#tAdd").value.trim()) return;
@@ -925,9 +1072,9 @@ async function runSearch(){
     if(r.tasks.length) parts.push("<b>Tasks</b><ul class='clean'>" + r.tasks.map(taskLi).join("") + "</ul>");
     if(r.list_items.length) parts.push("<b>Lists</b><ul class='clean'>" + r.list_items.map(i => "<li>" + esc(i.list) + ": " + esc(i.text) + "</li>").join("") + "</ul>");
     if(r.near.length) parts.push("<b>Shared</b><ul class='clean'>" + r.near.map(i => "<li>" + esc(i.text) + "</li>").join("") + "</ul>");
-    if((r.ledger||[]).length) parts.push("<b>Waiting for your OK</b><ul class='clean'>" + r.ledger.map(e => "<li>" + esc(e.action) + " — " + esc(e.status) + "</li>").join("") + "</ul>");
-    if(Object.keys(r.glossary||{}).length) parts.push("<b>Your words</b><ul class='clean'>" + Object.entries(r.glossary).map(([k,v]) => "<li>" + esc(k) + " — " + esc(v) + "</li>").join("") + "</ul>");
-    if((r.payments||[]).length) parts.push("<b>Due payments</b><ul class='clean'>" + r.payments.map(e => "<li>" + esc(e.payee) + " · " + esc(payMoney(e)) + " — " + esc(e.status) + "</li>").join("") + "</ul>");
+    if((r.ledger||[]).length) parts.push("<b>Waiting for your OK</b><ul class='clean'>" + r.ledger.map(e => "<li>" + esc(e.action) + ": " + esc(e.status) + "</li>").join("") + "</ul>");
+    if(Object.keys(r.glossary||{}).length) parts.push("<b>Your words</b><ul class='clean'>" + Object.entries(r.glossary).map(([k,v]) => "<li>" + esc(k) + ": " + esc(v) + "</li>").join("") + "</ul>");
+    if((r.payments||[]).length) parts.push("<b>Due payments</b><ul class='clean'>" + r.payments.map(e => "<li>" + esc(e.payee) + " · " + esc(payMoney(e)) + ": " + esc(e.status) + "</li>").join("") + "</ul>");
     if((r.checks||[]).length) parts.push("<b>Background checks</b><ul class='clean'>" + r.checks.map(c => "<li>" + esc(c.url) + "</li>").join("") + "</ul>");
     show($("#tSearchOut"), parts.join("") || "Nothing found for that yet.");
   }catch(e){ fail($("#tSearchOut"), e); }
@@ -969,12 +1116,12 @@ document.addEventListener("change", async e => {
 
 /* ---------- AANVI ---------- */
 $("#body-aanvi").innerHTML = `
-<div class="card" style="margin-bottom:16px"><h3>Talk with Aanvi <span>live conversation — she listens, answers, and does it</span></h3>
+<div class="card" style="margin-bottom:16px"><h3>Talk with Aanvi <span>talk and get things done</span></h3>
  <div class="live-wrap">
   <div class="orb" id="liveOrb" aria-hidden="true"></div>
   <div style="flex:1;min-width:240px">
    <p class="live-state" id="liveState">Tap Start talking, then just speak.</p>
-   <p class="muted small" id="liveHint">Try: “Remind me to book dentist tomorrow”, “Remember train platform nine”, “I am tired today”, “What is on today?” Actions happen as you talk. Say “stop” or tap End to finish.</p>
+   <p class="muted small" id="liveHint">Try: “What is on today?” Say “stop” to finish.</p>
    <div class="row"><button class="primary" id="liveStart">🎙 Start talking</button>
    <button id="liveStop" disabled>End conversation</button>
    <label class="switch"><input type="checkbox" id="liveSpeak" checked><span class="track"></span> she speaks back</label></div>
@@ -994,26 +1141,26 @@ $("#body-aanvi").innerHTML = `
   <label>Answer</label><div class="out" id="aOut"></div>
   <details><summary>Everything you can ask</summary>
   <ul class="clean">
-   <li><b>remember …</b> — save a memory</li>
-   <li><b>recall …</b> — find a memory</li>
-   <li><b>remind me to … tomorrow</b> — task with a date</li>
+   <li><b>remember …</b>: save a memory</li>
+   <li><b>recall …</b>: find a memory</li>
+   <li><b>remind me to … tomorrow</b>: task with a date</li>
    <li><b>add task … today / friday / 2027-02-03</b>, add <b>urgent</b> for important</li>
    <li><b>done 3</b> · <b>delete task 3</b> · <b>tasks</b></li>
    <li><b>add Milk to Groceries</b> · <b>lists</b></li>
-   <li><b>request pay rent 500</b> — waits for your OK, then <b>approve 1</b> or <b>reject 1</b></li>
+   <li><b>request pay rent 500</b>: waits for your OK, then <b>approve 1</b> or <b>reject 1</b></li>
    <li><b>translate Bahnhof Ausgang</b></li>
-   <li><b>today</b> — your day · <b>daily brief</b> — say it aloud</li>
+   <li><b>today</b>: your day · <b>daily brief</b>: say it aloud</li>
    <li><b>remind me to … tomorrow at 5pm</b> · <b>reminders</b> · <b>snooze 3</b></li>
-   <li><b>open youtube.com</b> · <b>search web for …</b> — browser tab</li>
-   <li><b>watch example.com every 60 minutes for tickets</b> — background check, read-only</li>
-   <li><b>search …</b> — find anything of yours</li>
+   <li><b>open youtube.com</b> · <b>search web for …</b>: browser tab</li>
+   <li><b>watch example.com every 60 minutes for tickets</b>: background check, read only</li>
+   <li><b>search …</b>: find anything of yours</li>
    <li>Checking a price someone quoted? Add <b>negotiate</b> and paste their words.</li>
-   <li><b>Every module, right here:</b> teach me Spanish (LEARN) · quiz me / cite … (STUDY) · compare prices: A 100 + 5, B 90 + 20 (BUYWISE) · check amounts 10, 10, 5000 (FINTRACE) · share with Partner: … / plan date: … / add movie … (NEAR) · show overlay · show my mail (APPS) · my profile · history in near. No screen-switching — each module keeps its history.</li>
+   <li><b>Every module:</b> just ask here.</li>
   </ul></details></div>
- <div class="card"><h3>Your day <span>tasks, lists, and things waiting for your OK</span></h3><div id="aState" class="out"></div></div>
+ <div class="card"><h3>Your day <span>waiting for your OK</span></h3><div id="aState" class="out"></div></div>
 </div>
-<div class="card" style="margin-top:16px"><h3>✨ What Aanvi can do <span>everything, in plain words — tap a card's example to try it</span></h3>
- <p class="muted small" id="capsIntro">Ask her out loud, any time: “What can you do?” or “What can STUDY do?” She knows her own map, including honest limits.</p>
+<div class="card" style="margin-top:16px"><h3>✨ What Aanvi can do <span>tap an example to try it</span></h3>
+ <p class="muted small" id="capsIntro">Ask: “What can you do?”</p>
  <div class="caps-grid" id="capsGrid" aria-live="polite"></div></div>`;
 function renderCaps(found){
   if(!found) return;
@@ -1029,7 +1176,7 @@ function renderCaps(found){
    </article>`).join("") +
    ((found.skills || []).length ? `<article class="cap-card"><h4>YOUR SKILLS</h4>
     <p class="tagline">installed by you in GROW</p><ul>${
-      found.skills.map(sk => "<li>" + esc(sk.title) + " — say “" +
+      found.skills.map(sk => "<li>" + esc(sk.title) + ": say “" +
         esc(sk.trigger) + " …”</li>").join("")}</ul></article>` : "");
   document.querySelectorAll("[data-cap-open]").forEach(b =>
     b.onclick = () => select(b.dataset.capOpen));
@@ -1065,10 +1212,10 @@ function humanResult(r){
   if(r.capabilities){ renderCaps(r.capabilities);
     return "<b>" + esc(r.capabilities.title) + "</b><br>" +
       r.capabilities.modules.map(m =>
-        "<b>" + esc(m.name) + "</b> — " + esc(m.summary)).join("<br>") +
+        "<b>" + esc(m.name) + "</b>: " + esc(m.summary)).join("<br>") +
       "<br><span class='muted small'>Full cards with examples and honest limits are below.</span>"; }
   if(r.stored) return "Saved. I'll remember that.";
-  if(r.duplicate) return "Already saved — no need to remember it twice.";
+  if(r.duplicate) return "Already saved: no need to remember it twice.";
   if(r.reason === "permission_denied") return "That source is switched off in GLANCE, so I didn't save it.";
   if(r.results) return r.results.length
     ? "<ul class='clean'>" + r.results.map(m => "<li>" + esc(m.text) + "</li>").join("") + "</ul>"
@@ -1077,7 +1224,7 @@ function humanResult(r){
     (r.amount ? " · " + esc(r.amount) : "") +
     (r.status === "approved" ? ". Approved." : ". I won't do it without your OK.");
   if(r.flags) return (r.flags.length
-    ? "Careful — " + r.flags.map(f => ({pressure:"they're rushing you",
+    ? "Careful: " + r.flags.map(f => ({pressure:"they're rushing you",
         vague_terms:"the terms are vague", number_change:"the price changed"}[f] || f)).join(", ") + ". "
     : "Nothing pushy spotted. ") + esc(r.move || "");
   if(r.glossary){ const e = Object.entries(r.glossary);
@@ -1090,28 +1237,28 @@ function humanResult(r){
                     : "No lists yet."; }
   if(r.ledger) return r.ledger.length ? r.ledger.map(e =>
     esc(e.action) + (e.amount ? " · " + esc(e.amount) : "") +
-    (e.status === "approved" ? " — approved" : " — waiting for your OK")).join("<br>")
+    (e.status === "approved" ? ": approved" : ": waiting for your OK")).join("<br>")
     : "Nothing waiting for your OK.";
   if(r.today){ const t = r.today; const n = t.overdue.length + t.due_today.length;
     return n ? `You have ${n} task${n === 1 ? "" : "s"} for today` +
       (t.approvals_waiting.length ? ` and ${t.approvals_waiting.length} waiting for your OK.` : ".")
       : "Nothing due today. Enjoy the quiet."; }
-  if(r.entry) return "Noted: <b>" + esc(r.entry.action) + "</b> — " + esc(r.entry.status) + ".";
+  if(r.entry) return "Noted: <b>" + esc(r.entry.action) + "</b>: " + esc(r.entry.status) + ".";
   if(r.task) return (r.reply ? esc(r.reply) : (r.task.done ? "Done: " : "Added: ") + esc(r.task.text) +
     (r.task.due ? " · due " + esc(r.task.due) : ""));
   if(r.deleted) return "Deleted: " + esc(r.deleted);
   if(r.brief) return "<ul class='clean'>" + r.brief.lines.map(l => "<li>" + esc(l) + "</li>").join("") + "</ul>";
   if(r.browser) return "Opening <b>" + esc(r.browser.label) + "</b> in BROWSER.";
-  if(r.proposal) return esc(r.reply || "Proposal drafted — review in GROW.");
+  if(r.proposal) return esc(r.reply || "Proposal drafted: review in GROW.");
   if(r.check) return esc(r.reply || ("Watching " + r.check.url));
-  if(r.checks) return esc(r.reply || (r.checks.length + " background check(s) — see BROWSER."));
+  if(r.checks) return esc(r.reply || (r.checks.length + " background check(s): see BROWSER."));
   if(r.reminders) return esc(r.reply || "No reminders.");
   if(r.ranked) return "<table>" + r.ranked.map(o =>
     `<tr><td>${esc(o.name)}</td><td>${esc(o.price)}</td><td>+ ${esc(o.shipping || 0)} delivery</td><td><b>${esc(o.total)}</b></td></tr>`).join("") +
     "</table>" + (r.reply ? "<p>" + esc(r.reply) + "</p>" : "");
   if(r.card) return "<pre class='overlay-card'>" + esc(r.card) + "</pre>";
   if(r.lesson) return "<b>" + esc(r.lesson.language) + "</b><ul class='clean'>" +
-    r.lesson.phrases.map(x => "<li>" + esc(x.phrase) + " — " + esc(x.meaning) + "</li>").join("") +
+    r.lesson.phrases.map(x => "<li>" + esc(x.phrase) + ": " + esc(x.meaning) + "</li>").join("") +
     "</ul>" + (r.reply ? "<p class='muted small'>" + esc(r.reply) + "</p>" : "");
   if(r.quiz) return (r.reply ? esc(r.reply) : "Quiz ready in STUDY.");
   if(r.citation) return esc(r.reply || r.citation.reference);
@@ -1119,24 +1266,24 @@ function humanResult(r){
     ? "<ul class='history-list'>" + r.history_items.map(h =>
         `<li><span class="grow">${esc(h.summary)}</span><span class="via ${esc(h.via)}">${h.via === "aanvi" ? "via Aanvi" : esc(h.via)}</span></li>`).join("") + "</ul>"
     : esc(r.reply || "No history yet.");
-  if(r.money) return esc(r.reply || "Checked — FINTRACE has the report.");
+  if(r.money) return esc(r.reply || "Checked: FINTRACE has the report.");
   if(r.contradictions) return esc(r.reply || "Checked GLANCE for conflicts.");
   if(r.summary) return esc(r.reply || r.summary);
   if(r.apps) return esc(r.reply || "Your apps are in APPS.");
-  if(r.deck_job) return esc(r.reply || "Preparing in STUDY — download there when ready.");
-  if(r.near || r.date_plan || r.movie) return esc(r.reply || "Done — NEAR has it.");
+  if(r.deck_job) return esc(r.reply || "Preparing in STUDY: download there when ready.");
+  if(r.near || r.date_plan || r.movie) return esc(r.reply || "Done: NEAR has it.");
   if(r.persona_view) return esc(r.reply || "PROFILE shows how she knows you.");
   if(r.memories && r.module === "glance") return r.memories.length
     ? "<ul class='clean'>" + r.memories.map(m => "<li>" + esc(m.text) + "</li>").join("") + "</ul>"
     : "No memories yet.";
-  if(r.memories || r.list_items) return "Found it — see TODAY search for details.";
+  if(r.memories || r.list_items) return "Found it: see TODAY search for details.";
   if(r.reply) return esc(r.reply).replace(/\n/g, "<br>");
   return "Done.";
 }
 function renderState(s){
   if(!s) return;
   if(s.history) renderHistory(s.history);
-  const li = (items, f) => items.length ? "<ul class='clean'>" + items.map(f).join("") + "</ul>" : "<p class='muted'>Nothing yet — try the sample data, or add your own.</p>";
+  const li = (items, f) => items.length ? "<ul class='clean'>" + items.map(f).join("") + "</ul>" : "<p class='muted'>Nothing yet: try the sample data, or add your own.</p>";
   const listLi = ([name, items]) => "<li><b>" + esc(name) + "</b><ul class='clean'>" +
     items.map(i => `<li class="taskrow"><input type="checkbox" class="tick" aria-label="Tick off ${esc(i.text)}" data-act="list-toggle" data-list="${esc(name)}" data-item="${esc(i.text)}" ${i.done ? "checked" : ""}>
       <span class="grow ${i.done ? "done" : ""}">${esc(i.text)}</span>
@@ -1157,11 +1304,11 @@ $("#aGo").onclick = () => aanviRun($("#aCmd").value);
 $("#aCmd").addEventListener("keydown", e => { if(e.key === "Enter") aanviRun(e.target.value); });
 document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { $("#aCmd").value = b.dataset.cmd; aanviRun(b.dataset.cmd); });
 
-/* voice: browser-native, free. Note: some browsers (Chrome) process
-   speech recognition on the vendor's servers — the toggle is yours. */
+/* voice: browser native, free. Note: some browsers (Chrome) process
+   speech recognition on the vendor's servers: the toggle is yours. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-if(!SR) $("#voiceNote").textContent = "Speaking isn't available in this browser — typing works as always.";
-/* Emotional voice: warm voice choice + feeling-based pace, pitch and
+if(!SR) $("#voiceNote").textContent = "Speaking isn't available in this browser: typing works as always.";
+/* Emotional voice: warm voice choice + feeling based pace, pitch and
    pauses between sentences, so replies sound spoken, not read out. */
 function warmVoice(lang){
   const voices = speechSynthesis.getVoices();
@@ -1202,7 +1349,7 @@ $("#aMic").onclick = () => {
     $("#aCmd").value = text; aanviRun(text); };
   rec.onend = () => { $("#aMic").textContent = "🎙 Speak"; };
   rec.onerror = () => { $("#aMic").textContent = "🎙 Speak";
-    $("#voiceNote").textContent = "I couldn't hear you — please allow microphone access."; };
+    $("#voiceNote").textContent = "I couldn't hear you: please allow microphone access."; };
   rec.start();
 };
 $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
@@ -1262,7 +1409,7 @@ function speakLive(text, voice){
 }
 async function liveTurn(text){
   addBubble("you", text);
-  setLive("thinking", "Aanvi is thinking — and doing it…");
+  setLive("thinking", "Aanvi is thinking: and doing it…");
   let reply = "Done.", voice = null;
   try{
     const r = await api("/api/aanvi", {text});
@@ -1277,14 +1424,14 @@ async function liveTurn(text){
     if(r.result.today) reply = r.result.today.greeting || reply;
     voice = r.result.voice;
     refreshToday().catch(() => {}); refreshPersona().catch(() => {});
-  }catch(e){ reply = "I lost the connection for a moment — your words are kept safe and will sync."; }
+  }catch(e){ reply = "I lost the connection for a moment: your words are kept safe and will sync."; }
   addBubble("aanvi", reply);
   await speakLive(reply, voice);
   if(live.on) startListening();
 }
 function startListening(){
   if(!live.on) return;
-  if(!SR){ setLive("", "Live listening isn't available in this browser — typing below still works, and she can speak back."); return; }
+  if(!SR){ setLive("", "Live listening isn't available in this browser: typing below still works, and she can speak back."); return; }
   const rec = new SR(); live.rec = rec;
   rec.lang = (window.__profile && window.__profile.language) || "en";
   rec.interimResults = true; rec.continuous = false;
@@ -1311,7 +1458,7 @@ function startListening(){
   rec.onerror = e => {
     if(!live.on) return;
     if(e.error === "not-allowed" || e.error === "service-not-allowed"){
-      stopLive("I need microphone permission to listen — allow it, then tap Start talking.");
+      stopLive("I need microphone permission to listen: allow it, then tap Start talking.");
     } else if(e.error === "no-speech"){
       setLive("listening", "Still here… take your time.");
       live.restart = setTimeout(startListening, 350);
@@ -1340,8 +1487,8 @@ $("#liveStart").onclick = () => {
 $("#liveStop").onclick = () => stopLive("Lovely talking with you. I'll keep everything safe here.");
 
 /* ---------- talking in every module ----------
-   Same Aanvi, same routing, same history — from any of the 14
-   screens, without switching to the AANVI tab. Tap-to-talk only:
+   Same Aanvi, same routing, same history: from any of the 14
+   screens, without switching to the AANVI tab. Tap to talk only:
    the microphone opens on your tap and closes after one turn. */
 let moduleRec = null;
 function speakModule(text, voice){
@@ -1362,7 +1509,7 @@ function speakModule(text, voice){
 async function moduleTalkRun(id, text){
   const out = $("#talk-out-" + id);
   const said = String(text || "").trim();
-  if(!said){ show(out, "Say or type something first — the example above works."); return; }
+  if(!said){ show(out, "Say or type something first: the example above works."); return; }
   show(out, `<p class="heard">You: ${esc(said)}</p><p>Aanvi is doing it…</p>`);
   try{
     const r = await api("/api/aanvi", {text:said});
@@ -1385,7 +1532,7 @@ function moduleTalk(id, btn){
   if(moduleRec){ try{ moduleRec.stop(); }catch(e){} moduleRec = null; }
   if(live.on) stopLive();
   if(!SR){
-    show(out, "Listening isn't available in this browser — type above " +
+    show(out, "Listening isn't available in this browser: type above " +
       "and tap Ask; she still answers here and speaks back.");
     if(input) input.focus();
     return;
@@ -1412,10 +1559,10 @@ function moduleTalk(id, btn){
   };
   rec.onerror = e => {
     if(e.error === "not-allowed" || e.error === "service-not-allowed")
-      show(out, "I need microphone permission to listen — allow it, " +
+      show(out, "I need microphone permission to listen: allow it, " +
         "then tap Talk again. Typing above works either way.");
     else if(e.error === "no-speech")
-      show(out, "I didn't hear anything — tap Talk and try again, " +
+      show(out, "I didn't hear anything: tap Talk and try again, " +
         "or type above.");
   };
   rec.onend = () => { btn.textContent = label; if(moduleRec === rec) moduleRec = null; };
@@ -1439,7 +1586,7 @@ document.addEventListener("keydown", e => {
 
 /* ---------- BROWSER: the web inside Aanvi + background checks ---------- */
 $("#body-browser").innerHTML = `
-<div class="card" style="margin-bottom:16px"><h3>Browser <span>type a site, or just talk: “open …”, “search web for …”</span></h3>
+<div class="card" style="margin-bottom:16px"><h3>Browser <span>talk or type a site</span></h3>
  <div class="browser-bar">
   <button id="brBack" aria-label="Back">←</button>
   <button id="brFwd" aria-label="Forward">→</button>
@@ -1451,17 +1598,17 @@ $("#body-browser").innerHTML = `
   <button id="brRemember" title="Save this page into Aanvi memory">Remember page</button>
  </div>
  <div class="chips" id="brChips"></div>
- <p class="muted small" id="brNote">Some sites (banks, many logins) refuse to open inside another app — that is their security, not a bug. Use <b>Open outside</b> for those. Aanvi never sees your passwords here.</p>
+ <p class="muted small" id="brNote">Read only. No login, buying or sending. Some sites need <b>Open outside</b>.</p>
  <iframe class="browser-frame" id="brFrame" title="Browser"
    sandbox="allow-scripts allow-forms allow-popups"
    referrerpolicy="no-referrer"
    srcdoc="<body style='font-family:sans-serif;padding:28px;color:#223'><h2>Your browser, inside Aanvi</h2><p>Type a site above, tap a saved page, or go back to Talk and say <b>open youtube.com</b>.</p></body>"></iframe>
 </div>
 <div class="grid">
- <div class="card"><h3>👀 Background checks <span>Aanvi watches alone, you just hear results</span></h3>
-  <p class="muted small">She re-reads a <b>public</b> page on a schedule while her server is awake — even when you are not looking — and remembers what she finds. Read-only rails: no login, no cookies, no forms, no CAPTCHA tricks, no buying/booking/sending. If something appears, it lands in your daily brief and waits for your OK.</p>
+ <div class="card"><h3>👀 Background checks <span>results come to you</span></h3>
+  <p class="muted small">She watches a public page and reports changes. Read only.</p>
   <label>Page to watch</label><input id="ckUrl" placeholder="example.com/tickets">
-  <label>Tell me when this appears (optional — blank = any change)</label><input id="ckKeyword" placeholder="tickets">
+  <label>Tell me when this appears (optional)</label><input id="ckKeyword" placeholder="tickets">
   <label>Check every</label>
   <select id="ckEvery"><option value="15">15 minutes</option>
   <option value="60" selected>1 hour</option><option value="360">6 hours</option>
@@ -1469,7 +1616,7 @@ $("#body-browser").innerHTML = `
   <div class="row"><button class="primary" id="ckAdd">Start watching</button></div>
   <div class="out" id="ckOut" style="margin-top:10px"></div></div>
  <div class="card"><h3>Watching now</h3><div class="out" id="ckList"></div>
-  <p class="muted small">Honest limits: pages that need JavaScript or a login may read as empty — she says so instead of guessing. Checks run where Aanvi's server runs: Mac asleep or phone app closed means checks sleep too, then catch up. A free cloud host keeps her awake (PROFILE).</p></div>
+  <p class="muted small">Login pages may read empty. Checks sleep with her server.</p></div>
 </div>`;
 const brHistory = {stack: [], index: -1};
 function normalizeBrowserUrl(text){
@@ -1514,7 +1661,7 @@ function renderBrowserChips(){
 $("#brGo").onclick = () => {
   const url = normalizeBrowserUrl($("#brUrl").value);
   if(url) loadBrowser(url);
-  else $("#brNote").textContent = "That address can't open here — try a site like youtube.com, or words to search.";
+  else $("#brNote").textContent = "That address can't open here: try a site like youtube.com, or words to search.";
 };
 $("#brUrl").addEventListener("keydown", e => { if(e.key === "Enter") $("#brGo").click(); });
 $("#brBack").onclick = () => { if(brHistory.index > 0) loadBrowser(brHistory.stack[--brHistory.index], false); };
@@ -1531,7 +1678,7 @@ $("#brBookmark").onclick = () => {
   localStorage.setItem("aanvi-browser-saved",
     JSON.stringify([url, ...saved.filter(u => u !== url)].slice(0, 20)));
   renderBrowserChips();
-  $("#brNote").textContent = "Saved ★ — it stays on this device.";
+  $("#brNote").textContent = "Saved ★: it stays on this device.";
 };
 $("#brRemember").onclick = async () => {
   const url = brHistory.stack[brHistory.index] || normalizeBrowserUrl($("#brUrl").value);
@@ -1551,7 +1698,7 @@ function renderChecks(checks){
      <div class="row"><button class="mini" data-ck-run="${c.id}">Check now</button>
      <button class="mini" data-ck-toggle="${c.id}" data-active="${c.active ? 1 : 0}">${c.active ? "Pause" : "Resume"}</button>
      <button class="mini" data-ck-delete="${c.id}">Stop</button></div></li>`).join("") + "</ul>"
-    : "Nothing being watched yet. Add a page on the left — or say “watch example.com every 60 minutes for tickets”.";
+    : "Nothing being watched yet. Add a page on the left: or say “watch example.com every 60 minutes for tickets”.";
   document.querySelectorAll("[data-ck-run]").forEach(b => b.onclick = async () => {
     show($("#ckOut"), "Aanvi is looking…");
     try{ const r = await api("/api/checks", {action:"run", id:Number(b.dataset.ckRun)});
@@ -1602,7 +1749,7 @@ async function loadMemories(){
        <span class="muted small">· from ${esc(m.source)}</span></span>
        <button class="mini" data-act="mem-pin" data-id="${m.id}" data-pinned="${m.pinned ? 1 : 0}">${m.pinned ? "Unpin" : "Pin"}</button>
        <button class="mini" data-act="mem-delete" data-id="${m.id}" title="Forget this" aria-label="Forget memory ${esc(m.text)}">✕</button></li>`).join("") + "</ul>"
-      : "No memories yet — save one, or try the sample data.");
+      : "No memories yet: save one, or try the sample data.");
   }catch(e){ fail($("#gList"), e); }
 }
 $("#gCapture").onclick = async () => { try{
@@ -1616,7 +1763,7 @@ $("#gPerm").onchange = async e => { try{
   await api("/api/glance", {action:"permission", source:$("#gSource").value, allowed:e.target.checked});
   show(gOut(), e.target.checked
     ? `Memories from <b>${esc($("#gSource").value)}</b> are visible again.`
-    : `Memories from <b>${esc($("#gSource").value)}</b> are now hidden — Aanvi won't use or download them.`);
+    : `Memories from <b>${esc($("#gSource").value)}</b> are now hidden: Aanvi won't use or download them.`);
 }catch(err){ fail(gOut(), err); } };
 $("#gRecall").onclick = async () => { try{
   const r = await api("/api/glance", {action:"recall", query:$("#gQuery").value});
@@ -1634,14 +1781,14 @@ $("#gExport").onclick = async () => { try{
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob); a.download = "my-memories.json"; a.click();
   URL.revokeObjectURL(a.href);
-  show(gOut(), "Downloaded. Keep the file somewhere safe — it's your memories.");
+  show(gOut(), "Downloaded. Keep the file somewhere safe: it's your memories.");
 }catch(e){ fail(gOut(), e); } };
 $("#gContra").onclick = async () => { try{
   const r = await api("/api/glance", {action:"contradictions"});
   show(gOut(), r.contradictions.length
     ? "Some memories may disagree with each other:<ul class='clean'>" +
       r.contradictions.map(c => "<li>Two memories about " + esc(c.shared.join(", ")) + " say opposite things.</li>").join("") + "</ul>"
-    : "No conflicts — your memories agree with each other.");
+    : "No conflicts: your memories agree with each other.");
 }catch(e){ fail(gOut(), e); } };
 
 $("#gImportFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; try{
@@ -1651,12 +1798,12 @@ $("#gImportFile").onchange = async e => { const f = e.target.files[0]; if(!f) re
   loadMemories();
 }catch(err){ fail(gOut(), err); } };
 
-/* ---------- NEAR: long-distance, together ---------- */
+/* ---------- NEAR: long distance, together ---------- */
 $("#body-near").innerHTML = `
-<div class="card" style="margin-bottom:16px"><h3>💞 Near, from far <span>dates, films, games and a daily prompt — consent first, always</span></h3>
+<div class="card" style="margin-bottom:16px"><h3>💞 Near, from far <span>consent first</span></h3>
  <div class="row" style="margin-top:0"><input id="nPerson" aria-label="Person" value="Partner" style="max-width:220px">
  <label class="switch"><input type="checkbox" id="nConsent"><span class="track"></span> they said yes to sharing</label></div>
- <p class="muted small">Nothing is shared until they say yes — try planning before that and Aanvi refuses. Invite your partner with a link: they open it, make their own profile, tap Join, and you both see this same NEAR. No location, no surveillance, ever.</p>
+ <p class="muted small">Invite your partner. Nothing is shared until they join.</p>
  <div class="out" id="nJoin" hidden></div>
  <div class="row"><button class="primary" id="nInvite">💌 Invite my partner</button>
  <button id="nInviteCopy" hidden>Copy link</button>
@@ -1684,21 +1831,45 @@ $("#body-near").innerHTML = `
   <button id="mAdd">Add to queue</button>
   <button id="mPick">Pick tonight's</button></div>
   <div class="out" id="wRoom" role="status" aria-live="polite"></div>
-  <div id="wPlayerWrap"></div>
+  <div id="wStage" class="watch-stage" hidden>
+   <div id="wPlayerWrap"></div>
+   <div id="wCinemaInfo" class="watch-cinema-info" hidden></div>
+   <div id="camFloat" class="cam-float" hidden aria-label="Partner camera">
+    <div class="cam-wait" id="camWait">Waiting for your partner</div>
+    <video id="camPartner" autoplay playsinline></video>
+    <div class="cam-self"><video id="camSelf" autoplay playsinline muted></video></div>
+    <div class="cam-bar">
+     <button id="camMute" aria-label="Mute microphone">Mute</button>
+     <button id="camToggle" aria-label="Turn camera off">Camera off</button>
+     <button id="camHangup" aria-label="End camera">End</button>
+    </div>
+   </div>
+   <div class="watch-overlay" id="wOverlay">
+    <button id="wFsCountdown">Play on zero</button>
+    <button class="primary" id="wFsPlay">Play both</button>
+    <button id="wFsPause">Pause both</button>
+    <button id="wFullscreen">Full screen</button>
+    <button id="wCamFs">See each other</button>
+    <button id="wExitFs">Exit full screen</button>
+   </div>
+  </div>
   <div class="row" id="wControls" hidden>
-   <button class="primary" id="wCountdown">⏱ Countdown — play on zero</button>
+   <button class="primary" id="wCountdown">⏱ Countdown: play on zero</button>
    <button id="wPlay">Play together</button>
    <button id="wPause">Pause together</button>
    <button id="wResync">↺ Jump to room time</button>
    <button id="wOpen">Open in my own app</button>
+   <button id="wFullscreen2">Full screen</button>
+   <button id="wCam">📷 See each other</button>
    <button id="wEnd">End</button></div>
+  <p class="muted small" id="camStatus" role="status" aria-live="polite"></p>
   <div class="row" id="wCheckRow" hidden>
    <input id="wCheckAt" aria-label="Your timestamp, minutes colon seconds" placeholder="I'm at 12:34" style="max-width:150px">
    <button id="wCheck">Check in</button>
    <span class="muted small" id="wDrift"></span></div>
   <div class="out" id="mOut"></div>
   <h3 style="margin-top:14px">Our queue</h3><div class="out" id="mList"></div>
-  <p class="muted small">YouTube plays right here in NEAR and Aanvi keeps both sides in step. Netflix, Prime, Hotstar and other OTT apps block playing inside other apps — nobody can legally embed or control them — so for those, both open your own app and Aanvi runs the countdown and room clock: press play on zero, pause together, check in with your timestamp if you drift. Your own accounts always; never share a password.</p></div>
+  <p class="muted small">YouTube plays here. Other apps sync by countdown.</p></div>
  <div class="card"><h3>💬 Daily prompt <span>one question, both answer</span></h3>
   <div class="out" id="pPrompt"></div>
   <label>Your answer</label><input id="pAnswer" placeholder="Honestly…">
@@ -1708,13 +1879,13 @@ $("#body-near").innerHTML = `
   <div class="out" id="wyrOut"></div>
   <div class="row"><button id="wyrNext">Would you rather… next</button></div>
   <h3 style="margin-top:14px">Word chain</h3>
-  <p class="muted small">Take turns: each word starts with the last letter of the one before. Pass the phone or play on call.</p>
+  <p class="muted small">Each word starts with the last letter.</p>
   <div class="row"><input id="wcWord" aria-label="Word chain word" placeholder="start: love">
   <button id="wcGo">Play word</button></div>
   <div class="out" id="wcOut"></div>
   <h3 style="margin-top:14px">Create your game</h3>
   <label>Game name</label><input id="gName" placeholder="How well do you know me?">
-  <label>Questions — one per line: question = answer</label>
+  <label>Questions: one per line: question = answer</label>
   <textarea id="gQuestions" placeholder="My comfort food? = Momos&#10;City I want us to visit? = Pokhara"></textarea>
   <div class="row"><button class="primary" id="gCreate">Create our game</button></div>
   <div class="out" id="gList" style="margin-top:10px"></div>
@@ -1739,14 +1910,14 @@ function renderNear(near){
     (d.city_b ? ` · ${esc(d.city_b)} ${esc(d.when_other.replace("T"," "))}` : "") +
     (d.in_hours >= 0 ? ` · in ${d.in_hours}h` : " · passed") +
     (d.idea ? "<br>" + esc(d.idea) : "") + "</span></li>").join("") + "</ul>"
-    : "No date planned yet — pick an idea above.";
+    : "No date planned yet: pick an idea above.";
   $("#mList").innerHTML = near.movies.length ? "<ul class='clean'>" + near.movies.map(m =>
     `<li class="taskrow"><span class="grow ${m.watched ? "done" : ""}">🎬 ${esc(m.title)}
      <span class="muted small">· ${m.votes} vote${m.votes === 1 ? "" : "s"}${m.watched ? " · watched" : ""}</span></span>
      ${m.link ? `<button class="mini" data-movie-open="${esc(m.link)}">Watch</button>` : ""}
      <button class="mini" data-movie-vote="${m.id}">Vote</button>
      <button class="mini" data-movie-watched="${m.id}">Watched</button></li>`).join("") + "</ul>"
-    : "Queue is empty — add a film you both want.";
+    : "Queue is empty: add a film you both want.";
   $("#pList").innerHTML = near.prompt_answers.length ? "<ul class='clean'>" +
     near.prompt_answers.slice(-6).reverse().map(a =>
       `<li><span class="muted small">${esc(a.date)} · ${esc(a.person)}</span><br>${esc(a.answer)}</li>`).join("") + "</ul>"
@@ -1756,7 +1927,7 @@ function renderNear(near){
      <span class="muted small">· ${g.questions.length} questions · played ${g.plays}` +
      (g.best_score !== null && g.best_score !== undefined ? ` · best ${g.best_score}/${g.questions.length}` : "") +
      `</span></span><button class="mini" data-game-play="${g.id}">Play</button></li>`).join("") + "</ul>"
-    : "No games yet — create one only you two could answer.";
+    : "No games yet: create one only you two could answer.";
   $("#nOut").innerHTML = near.items.length ? "<ul class='clean'>" + near.items.map(i =>
     `<li class="taskrow"><span class="grow"><span class="tag info">${esc(i.kind)}</span> ${esc(i.text)} <span class="muted small">· with ${esc(i.person)}</span></span>
      <button class="mini" data-act="near-delete" data-id="${i.id}" title="Remove" aria-label="Remove shared note ${esc(i.text)}">✕</button></li>`).join("") + "</ul>"
@@ -1772,7 +1943,8 @@ function renderNear(near){
 
 /* ---------- NEAR watch room: YouTube inside, OTT by clock ---------- */
 let watchRoom = null, watchSeq = -1, ytPlayer = null, ytReady = false,
-    ytVideoId = null, watchApplying = false;
+    ytVideoId = null, watchApplying = false, watchNativeFs = false,
+    watchControlsTimer = null, watchLocalIntentUntil = 0;
 const fmtClock = sec => { sec = Math.max(0, Math.floor(sec || 0));
   const h = Math.floor(sec/3600), m = Math.floor(sec%3600/60), x = sec%60;
   return (h ? h + ":" + String(m).padStart(2,"0") : m) + ":" +
@@ -1805,9 +1977,20 @@ function renderWatch(room, force){
   if(!box) return;
   $("#wControls").hidden = !room;
   $("#wCheckRow").hidden = !room || room.embeddable;
+  $("#wStage").hidden = !room;
   if(!room){ box.innerHTML = "Paste a YouTube link and it plays " +
     "here, together. OTT link? Aanvi syncs you by countdown + clock.";
-    wrap.innerHTML = ""; ytPlayer = null; ytVideoId = null; return; }
+    wrap.innerHTML = ""; ytPlayer = null; ytVideoId = null;
+    exitWatchFullscreen(); return; }
+  const info = $("#wCinemaInfo");
+  info.hidden = !!room.embeddable;
+  if(!room.embeddable) info.innerHTML =
+    `<b>${esc(room.title)}</b><br><span>${esc(room.provider)} · ` +
+    `${esc(room.status)}</span><span class="watch-clock">` +
+    `${fmtClock(room.room_position_seconds)}</span>` +
+    (room.countdown_seconds_left > 0
+      ? `<span>Play in ${Math.ceil(room.countdown_seconds_left)}</span>`
+      : `<span>Open your own app. Press play on zero, together.</span>`);
   const left = room.countdown_seconds_left;
   box.innerHTML = `<b>${esc(room.title)}</b> · ${esc(room.provider)} · ` +
     `${esc(room.status)} · <span class="watch-clock" id="wClock">` +
@@ -1816,7 +1999,7 @@ function renderWatch(room, force){
       ? ` <span class="tag ok">play in ${Math.ceil(left)}…</span>` : "") +
     `<br><span class="muted small">${esc(room.note)}</span>` +
     (room.checkins && room.checkins.length
-      ? `<br><span class="muted small">Last check-in: ` +
+      ? `<br><span class="muted small">Last check in: ` +
         `${esc(room.checkins[room.checkins.length-1].person)} at ` +
         `${fmtClock(room.checkins[room.checkins.length-1].position_seconds)}` +
         ` (room ${fmtClock(room.checkins[room.checkins.length-1].room_seconds)})</span>`
@@ -1832,18 +2015,22 @@ function renderWatch(room, force){
         `${Math.floor(room.start_seconds || 0)}" ` +
         `title="YouTube player" allowfullscreen ` +
         `allow="accelerometer; autoplay; encrypted-media; ` +
-        `picture-in-picture"></iframe>`;
+        `picture in picture"></iframe>`;
       const make = () => { if(!(window.YT && window.YT.Player))
           return setTimeout(make, 300);
         ytPlayer = new YT.Player("ytPlayer", {
           events: {onReady: () => ytSeekPlay(watchRoom),
             onStateChange: e => { if(watchApplying || !watchRoom) return;
+              /* One side presses play or pause in the player itself:
+                 the room changes, so the other screen follows. */
               if(e.data === YT.PlayerState.PLAYING &&
-                 watchRoom.status !== "playing")
-                watchControl("play", ytPlayer.getCurrentTime());
+                 watchRoom.status !== "playing"){
+                watchLocalIntentUntil = Date.now() + 3000;
+                watchControl("play", ytPlayer.getCurrentTime()); }
               if(e.data === YT.PlayerState.PAUSED &&
-                 watchRoom.status === "playing")
-                watchControl("pause", ytPlayer.getCurrentTime()); }}});
+                 watchRoom.status === "playing"){
+                watchLocalIntentUntil = Date.now() + 3000;
+                watchControl("pause", ytPlayer.getCurrentTime()); } }}});
       };
       make();
     } else if(force || room.seq !== watchSeq) ytSeekPlay(room);
@@ -1855,7 +2042,7 @@ async function startWatch(title, link){
   const r = await nearDo({action:"watch_start", person:nPerson(),
     title:title || $("#mTitle").value, link:link || $("#mLink").value});
   if(r && r.watch) nearMsg("🎬 Watch room open: <b>" +
-    esc(r.watch.provider) + "</b>. Both sides see this same room — " +
+    esc(r.watch.provider) + "</b>. Both sides see this same room: " +
     "hit Countdown when you're both ready.");
 }
 async function watchControl(control, position){
@@ -1866,18 +2053,70 @@ async function watchControl(control, position){
   if(r && r.watch) renderWatch(r.watch, true);
   return r;
 }
-$("#wStart").onclick = () => startWatch();
-$("#wCountdown").onclick = () => watchControl("countdown");
-$("#wPlay").onclick = () => watchControl("play",
+function showWatchControls(){
+  const stage = $("#wStage"); if(!stage) return;
+  stage.classList.add("show-controls");
+  clearTimeout(watchControlsTimer);
+  watchControlsTimer = setTimeout(() =>
+    stage.classList.remove("show-controls"), 2600);
+}
+async function enterWatchFullscreen(){
+  if(!watchRoom) return;
+  const stage = $("#wStage");
+  stage.hidden = false;
+  stage.classList.add("cinema");
+  document.body.classList.add("cinema-open");
+  showWatchControls();
+  try{
+    if(stage.requestFullscreen && !document.fullscreenElement)
+      await stage.requestFullscreen();
+    watchNativeFs = document.fullscreenElement === stage;
+  }catch(e){ watchNativeFs = false; }
+  /* iPhone Safari has no element fullscreen: the cinema class alone
+     still blanks everything except the screen. */
+  try{ if(screen.orientation && screen.orientation.lock)
+    await screen.orientation.lock("landscape"); }catch(e){}
+}
+function exitWatchFullscreen(){
+  const stage = $("#wStage"); if(!stage) return;
+  stage.classList.remove("cinema", "show-controls");
+  document.body.classList.remove("cinema-open");
+  watchNativeFs = false;
+  if(document.fullscreenElement && document.exitFullscreen)
+    document.exitFullscreen().catch(() => {});
+}
+document.addEventListener("fullscreenchange", () => {
+  if(watchNativeFs && !document.fullscreenElement)
+    exitWatchFullscreen();
+});
+document.addEventListener("keydown", e => {
+  if(e.key === "Escape" && $("#wStage") &&
+     $("#wStage").classList.contains("cinema"))
+    exitWatchFullscreen();
+});
+const playTogether = () => watchControl("play",
   ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime()
   : (watchRoom ? watchRoom.room_position_seconds : 0));
-$("#wPause").onclick = () => watchControl("pause",
+const pauseTogether = () => watchControl("pause",
   ytPlayer && ytPlayer.getCurrentTime ? ytPlayer.getCurrentTime()
   : undefined);
+$("#wStart").onclick = () => startWatch();
+$("#wFullscreen").onclick = enterWatchFullscreen;
+$("#wFullscreen2").onclick = enterWatchFullscreen;
+$("#wExitFs").onclick = exitWatchFullscreen;
+$("#wFsPlay").onclick = playTogether;
+$("#wFsPause").onclick = pauseTogether;
+$("#wFsCountdown").onclick = () => watchControl("countdown");
+["mousemove", "touchstart", "click"].forEach(ev =>
+  $("#wStage").addEventListener(ev, showWatchControls,
+    {passive:true}));
+$("#wCountdown").onclick = () => watchControl("countdown");
+$("#wPlay").onclick = playTogether;
+$("#wPause").onclick = pauseTogether;
 $("#wResync").onclick = () => { if(watchRoom) renderWatch(watchRoom, true);
   nearMsg("↺ Room time is <b>" +
     fmtClock(watchRoom ? watchRoom.room_position_seconds : 0) +
-    "</b> — jump your player there."); };
+    "</b>: jump your player there."); };
 $("#wOpen").onclick = () => { if(watchRoom)
   window.open(watchRoom.link, "_blank", "noopener"); };
 $("#wEnd").onclick = () => watchControl("end");
@@ -1889,7 +2128,7 @@ $("#wCheck").onclick = async () => {
     $("#wDrift").textContent = Math.abs(drift) < 3
       ? "✓ In step with the room."
       : "You are " + fmtClock(Math.abs(drift)) +
-        (drift > 0 ? " ahead — pause a moment." : " behind — skip ahead."); }
+        (drift > 0 ? " ahead: pause a moment." : " behind: skip ahead."); }
 };
 /* Both phones poll the room clock; a new seq means follow it. */
 setInterval(async () => {
@@ -1900,6 +2139,23 @@ setInterval(async () => {
     else if(r.watch){ watchRoom = r.watch;
       const clock = $("#wClock");
       if(clock) clock.textContent = fmtClock(r.watch.room_position_seconds);
+      const infoClock = document.querySelector(
+        "#wCinemaInfo .watch-clock");
+      if(infoClock) infoClock.textContent =
+        fmtClock(r.watch.room_position_seconds);
+      /* Play on one screen means play on both. If this player fell
+         behind the room, bring it back in step. */
+      if(ytPlayer && ytPlayer.getPlayerState && !watchApplying &&
+         Date.now() > watchLocalIntentUntil){
+        const state = ytPlayer.getPlayerState();
+        const drift = Math.abs((ytPlayer.getCurrentTime ?
+          ytPlayer.getCurrentTime() : 0) -
+          r.watch.room_position_seconds);
+        if((r.watch.status === "playing" && state === 2) ||
+           (r.watch.status === "paused" && state === 1) ||
+           (r.watch.status === "playing" && drift > 4))
+          ytSeekPlay(r.watch);
+      }
       if(r.watch.countdown_seconds_left > 0 &&
          r.watch.countdown_seconds_left <= 0.6)
         watchControl("play", r.watch.position_seconds);
@@ -1907,20 +2163,189 @@ setInterval(async () => {
   }catch(e){}
 }, 2000);
 
+/* Floating partner camera. Video goes straight between the two
+   phones. Aanvi only passes the setup notes. Camera starts only
+   when a person taps it on. Nothing records. */
+let camStream = null, camPc = null, camSeq = 0, camOfferSent = false,
+    camIceQueue = [], camPartnerSeen = false;
+const camPeer = (() => {
+  let id = sessionStorage.getItem("aanviCamPeer");
+  if(!id){ id = "p" + Math.random().toString(36).slice(2, 12);
+    sessionStorage.setItem("aanviCamPeer", id); }
+  return id;
+})();
+function camSay(text){ const el = $("#camStatus");
+  if(el) el.textContent = text; }
+async function camSignal(kind, payload){
+  try{ await api("/api/near", {action:"cam_signal", peer:camPeer,
+    kind, payload:payload || null}); }catch(e){}
+}
+function camMakePc(){
+  if(camPc) return camPc;
+  camPc = new RTCPeerConnection({iceServers:[
+    {urls:"stun:stun.l.google.com:19302"}]});
+  camStream.getTracks().forEach(t => camPc.addTrack(t, camStream));
+  camPc.ontrack = e => {
+    const v = $("#camPartner");
+    if(v && e.streams[0]){ v.srcObject = e.streams[0];
+      v.play().catch(() => {});
+      $("#camWait").hidden = true; camPartnerSeen = true;
+      camSay("You can see each other. Drag the small screen anywhere."); }
+  };
+  camPc.onicecandidate = e => {
+    if(e.candidate) camSignal("ice", e.candidate.toJSON()); };
+  camPc.onconnectionstatechange = () => {
+    if(camPc && ["failed", "disconnected"].includes(
+        camPc.connectionState))
+      camSay("Camera link dropped. Tap End, then See each other again.");
+  };
+  return camPc;
+}
+async function camFlushIce(){
+  while(camIceQueue.length && camPc && camPc.remoteDescription){
+    try{ await camPc.addIceCandidate(camIceQueue.shift()); }
+    catch(e){}
+  }
+}
+async function camHandle(sig){
+  if(!camStream){
+    if(sig.kind === "ready")
+      camSay("Your partner is waiting on camera. Tap See each other.");
+    return;
+  }
+  if(sig.kind === "ready"){
+    /* One side offers. The smaller id goes first, so no clash. */
+    if(camPeer < sig.from && !camOfferSent){
+      camOfferSent = true;
+      const pc = camMakePc();
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      camSignal("offer", pc.localDescription.toJSON());
+    }
+  } else if(sig.kind === "offer"){
+    const pc = camMakePc();
+    await pc.setRemoteDescription(sig.payload);
+    await camFlushIce();
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    camSignal("answer", pc.localDescription.toJSON());
+  } else if(sig.kind === "answer"){
+    if(camPc){ await camPc.setRemoteDescription(sig.payload);
+      await camFlushIce(); }
+  } else if(sig.kind === "ice"){
+    if(camPc && camPc.remoteDescription){
+      try{ await camPc.addIceCandidate(sig.payload); }catch(e){}
+    } else camIceQueue.push(sig.payload);
+  } else if(sig.kind === "bye"){
+    camPartnerSeen = false;
+    const v = $("#camPartner"); if(v) v.srcObject = null;
+    $("#camWait").hidden = false;
+    camSay("Your partner turned the camera off.");
+    if(camPc){ camPc.close(); camPc = null; }
+    camOfferSent = false; camIceQueue = [];
+  }
+}
+let camPollCount = 0;
+setInterval(async () => {
+  if(document.hidden || !$("#panel-near") ||
+     !$("#panel-near").classList.contains("active")) return;
+  camPollCount += 1;
+  /* Keep saying ready until the partner joins, in case the first
+     note arrived before they tapped the camera on. */
+  if(camStream && !camPartnerSeen && camPollCount % 3 === 0)
+    camSignal("ready");
+  try{
+    const r = await api("/api/near", {action:"cam_poll",
+      peer:camPeer, since:camSeq});
+    camSeq = r.seq;
+    for(const sig of r.signals) await camHandle(sig);
+  }catch(e){}
+}, 1500);
+async function camStart(){
+  if(camStream){ camStop(true); return; }
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    camSay("Camera needs the secure Aanvi link on this phone.");
+    return;
+  }
+  try{
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video:{facingMode:"user", width:{ideal:640},
+             height:{ideal:480}},
+      audio:{echoCancellation:true, noiseSuppression:true}});
+  }catch(e){
+    camSay("Camera stayed off. Allow camera access, then tap again.");
+    return;
+  }
+  $("#camFloat").hidden = false;
+  $("#camWait").hidden = false;
+  $("#camSelf").srcObject = camStream;
+  $("#wCam").textContent = "📷 Camera on";
+  camSay("Camera on. Your partner taps See each other too.");
+  camSignal("ready");
+}
+function camStop(tellPartner){
+  if(tellPartner) camSignal("bye");
+  if(camPc){ camPc.close(); camPc = null; }
+  if(camStream){ camStream.getTracks().forEach(t => t.stop());
+    camStream = null; }
+  camOfferSent = false; camIceQueue = []; camPartnerSeen = false;
+  $("#camFloat").hidden = true;
+  $("#camSelf").srcObject = null;
+  $("#camPartner").srcObject = null;
+  const b = $("#wCam"); if(b) b.textContent = "📷 See each other";
+  camSay("");
+}
+$("#wCam").onclick = camStart;
+$("#wCamFs").onclick = camStart;
+$("#camHangup").onclick = () => camStop(true);
+$("#camMute").onclick = e => {
+  if(!camStream) return;
+  const track = camStream.getAudioTracks()[0]; if(!track) return;
+  track.enabled = !track.enabled;
+  e.target.textContent = track.enabled ? "Mute" : "Unmute";
+};
+$("#camToggle").onclick = e => {
+  if(!camStream) return;
+  const track = camStream.getVideoTracks()[0]; if(!track) return;
+  track.enabled = !track.enabled;
+  e.target.textContent = track.enabled ? "Camera off" : "Camera on";
+};
+/* Drag the floating screen where it feels right. */
+(() => {
+  const box = $("#camFloat"); let drag = null;
+  box.addEventListener("pointerdown", e => {
+    if(e.target.closest("button")) return;
+    const r = box.getBoundingClientRect();
+    drag = {x:e.clientX - r.left, y:e.clientY - r.top};
+    box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener("pointermove", e => {
+    if(!drag) return;
+    const stage = $("#wStage").getBoundingClientRect();
+    const x = Math.min(Math.max(0, e.clientX - stage.left - drag.x),
+                       stage.width - box.offsetWidth);
+    const y = Math.min(Math.max(0, e.clientY - stage.top - drag.y),
+                       stage.height - box.offsetHeight);
+    box.style.left = x + "px"; box.style.top = y + "px";
+    box.style.right = "auto";
+  });
+  box.addEventListener("pointerup", () => { drag = null; });
+})();
+
 async function nearTimeline(){
   const r = await api("/api/near", {action:"state"});
   renderNear(r.near);
   if(typeof renderNearLinks === "function") renderNearLinks(r.links);
   if(typeof showNearJoin === "function") showNearJoin();
   if(r.wyr) $("#wyrOut").innerHTML = "Would you rather: <b>" + esc(r.wyr[0]) +
-    "</b> — or <b>" + esc(r.wyr[1]) + "</b>?";
+    "</b>: or <b>" + esc(r.wyr[1]) + "</b>?";
   if(r.idea && !$("#dIdeaOut").textContent) $("#dIdeaOut").textContent = r.idea;
 }
 async function nearDo(body, okHtml){
   try{
     const r = await api("/api/near", body);
     if(r.shared === false)
-      nearMsg(`<span class="tag bad">not shared</span> ${esc(nPerson())} needs to say yes first — flip the consent switch together.`);
+      nearMsg(`<span class="tag bad">not shared</span> ${esc(nPerson())} needs to say yes first: flip the consent switch together.`);
     else if(okHtml) nearMsg(okHtml);
     if(r.near) renderNear(r.near);
     return r;
@@ -1941,7 +2366,7 @@ function renderNearLinks(links){
   (links.members || []).forEach(m => bits.push(
     `💞 <b>${esc(m.partner_name)}</b> (${esc(m.member)}) shares this NEAR with you. <button class="mini" data-near-revoke="${esc(m.member)}">Remove</button>`));
   (links.pending || []).forEach(p => bits.push(
-    `<span class="muted small">Invite for ${esc(p.partner_name)} is waiting — it works once, for 7 days.</span> <button class="mini" id="nInviteCancel">Cancel invite</button>`));
+    `<span class="muted small">Invite for ${esc(p.partner_name)} is waiting: it works once, for 7 days.</span> <button class="mini" id="nInviteCancel">Cancel invite</button>`));
   $("#nLinks").innerHTML = bits.join("<br>");
   document.querySelectorAll("[data-near-revoke]").forEach(b => b.onclick = async () => {
     const r = await api("/api/near", {action:"invite_revoke", member:b.dataset.nearRevoke});
@@ -1966,7 +2391,7 @@ $("#nInvite").onclick = async () => {
     $("#nInviteCopy").hidden = false;
     $("#nInviteShare").hidden = !navigator.share;
     renderNearLinks(r.links);
-    nearMsg(`Send this link to ${esc(r.invite.partner_name)} — WhatsApp, anything. They make their profile, tap Join, and this NEAR is yours together. Works once, for 7 days.`);
+    nearMsg(`Send this link to ${esc(r.invite.partner_name)}: WhatsApp, anything. They make their profile, tap Join, and this NEAR is yours together. Works once, for 7 days.`);
   }catch(e){ nearMsg('<span class="err">' + esc(e.message) + "</span>"); }
 };
 $("#nInviteCopy").onclick = async () => {
@@ -1976,7 +2401,7 @@ $("#nInviteCopy").onclick = async () => {
 };
 $("#nInviteShare").onclick = () => navigator.share({
   title:"Join my NEAR on Aanvi",
-  text:"I made us a NEAR space on Aanvi — dates, films, games, just us. Open this, make your profile, tap Join:",
+  text:"I made us a NEAR space on Aanvi: dates, films, games, just us. Open this, make your profile, tap Join:",
   url:nearInviteUrl}).catch(() => {});
 function nearInviteFromUrl(){
   const code = new URLSearchParams(location.search).get("near_invite") ||
@@ -1990,7 +2415,7 @@ function showNearJoin(){
   if(!code){ box.hidden = true; return; }
   box.hidden = false;
   box.innerHTML = `💌 <b>You were invited to a NEAR space.</b> ` +
-    `Make your profile first if you haven't, then join — nothing is shared until you tap. ` +
+    `Make your profile first if you haven't, then join: nothing is shared until you tap. ` +
     `<button class="primary" id="nJoinGo">Join our NEAR</button>`;
   $("#nJoinGo").onclick = async () => {
     try{
@@ -2000,7 +2425,7 @@ function showNearJoin(){
       box.hidden = true;
       $("#nPerson").value = r.joined.partner_name;
       renderNearLinks(r.links); renderNear(r.near);
-      nearMsg(`💞 You're in — this NEAR is yours and ${esc(r.joined.owner)}'s together.`);
+      nearMsg(`💞 You're in: this NEAR is yours and ${esc(r.joined.owner)}'s together.`);
     }catch(e){ nearMsg('<span class="err">' + esc(e.message) + "</span>"); }
   };
 }
@@ -2021,7 +2446,7 @@ $("#dPlan").onclick = async () => {
     city_a:$("#dCityA").value, city_b:$("#dCityB").value,
     offset_hours:Number($("#dOffset").value) || 0});
   if(r && r.date){
-    nearMsg(`💞 Date planned: <b>${esc(r.date.title)}</b> — ${esc(r.date.when.replace("T"," "))}` +
+    nearMsg(`💞 Date planned: <b>${esc(r.date.title)}</b>: ${esc(r.date.when.replace("T"," "))}` +
       (r.date.city_b ? ` your time, ${esc(r.date.when_other.replace("T"," "))} in ${esc(r.date.city_b)}.` : "."));
     await api("/api/reminders", {action:"add",
       text:"Date with " + nPerson() + ": " + r.date.title,
@@ -2039,7 +2464,7 @@ $("#mPick").onclick = async () => {
   show($("#mOut"), r.pick
     ? `🍿 Tonight: <b>${esc(r.pick.title)}</b>. Both open it, count down on call, press play on zero.` +
       (r.pick.link ? ` <button class="mini" id="mPickOpen">Open film</button>` : "")
-    : "Queue is empty — add a film first.");
+    : "Queue is empty: add a film first.");
   const open = $("#mPickOpen");
   if(open) open.onclick = () => startWatch(r.pick.title, r.pick.link);
   renderNear(r.near);
@@ -2048,7 +2473,7 @@ $("#pSave").onclick = async () => {
   const r = await nearDo({action:"prompt_answer", person:nPerson(),
     answer:$("#pAnswer").value});
   if(r && r.entry){ $("#pAnswer").value = "";
-    nearMsg("💬 Answer shared. Their turn — same question, their words."); }
+    nearMsg("💬 Answer shared. Their turn: same question, their words."); }
 };
 $("#wyrNext").onclick = async () => {
   const r = await api("/api/near", {action:"state"});
@@ -2058,13 +2483,13 @@ $("#wyrNext").onclick = async () => {
     ["City lights","Quiet village"],["Dance in the kitchen","Sing in the car"]];
   const pair = deck[(++wyrSeed + Date.now()) % deck.length];
   $("#wyrOut").innerHTML = "Would you rather: <b>" + esc(pair[0]) +
-    "</b> — or <b>" + esc(pair[1]) + "</b>?";
+    "</b>: or <b>" + esc(pair[1]) + "</b>?";
 };
 const wordChain = {last:"", used:new Set(), score:0};
 $("#wcGo").onclick = () => {
   const word = $("#wcWord").value.trim().toLowerCase();
   if(!/^[a-z]+$/.test(word)){ $("#wcOut").textContent = "One word, letters only."; return; }
-  if(wordChain.used.has(word)){ $("#wcOut").textContent = "Already used — new word!"; return; }
+  if(wordChain.used.has(word)){ $("#wcOut").textContent = "Already used: new word!"; return; }
   if(wordChain.last && word[0] !== wordChain.last.slice(-1)){
     $("#wcOut").innerHTML = `Needs to start with <b>${esc(wordChain.last.slice(-1).toUpperCase())}</b> (from ${esc(wordChain.last)}).`;
     return;
@@ -2090,7 +2515,7 @@ function playGame(game){
   const ask = () => {
     if(index >= game.questions.length){
       box.innerHTML = `🏆 <b>${esc(game.name)}</b>: ${score}/${game.questions.length}. ` +
-        (score === game.questions.length ? "Perfect — you really know each other." : "Rematch?");
+        (score === game.questions.length ? "Perfect: you really know each other." : "Rematch?");
       api("/api/near", {action:"game_score", id:game.id, score})
         .then(r => renderNear(r.near)).catch(() => {});
       return;
@@ -2104,7 +2529,7 @@ function playGame(game){
       const right = guess === q.answer.trim().toLowerCase();
       if(right) score++;
       $("#gGuessOut").innerHTML = right ? "✓ Yes!" :
-        "Not quite — it was <b>" + esc(q.answer) + "</b>.";
+        "Not quite: it was <b>" + esc(q.answer) + "</b>.";
       index++; setTimeout(ask, 1100);
     };
     $("#gGuess").focus();
@@ -2123,8 +2548,7 @@ $("#body-fintrace").innerHTML = `
    <input type="file" id="fFile" accept=".pdf,.csv,application/pdf,text/csv" hidden>
    <label>Flag amounts over</label><input id="fThreshold" type="number" value="10000">
    <label>Total you expect</label><input id="fExpected" type="number" value="21751">
-   <p class="muted small">Use the PDF your bank app downloads. A photo or scan of a
-   paper statement can't be read yet — we'll tell you instead of guessing.</p></div>
+   <p class="muted small">Use your bank PDF. Scans cannot be read yet.</p></div>
   <div class="card" style="margin-top:16px"><h3>…or paste your entries <span>one per line: date, what, amount, who</span></h3>
    <textarea id="fCsv" style="min-height:130px">date,description,amount,entity
 2026-12-26,Invoice to Acme,10000,Acme
@@ -2153,7 +2577,7 @@ function renderFintrace(r){
       Object.entries(r.categories).map(([k,v]) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td class="muted">${v.count} ${v.count === 1 ? "entry" : "entries"}</td></tr>`).join("") + "</table>" : "") +
     "<h3 style='margin-top:14px'>Totals by person or company</h3><table>" +
     Object.entries(r.entities).map(([k,v]) => `<tr><td>${esc(k)}</td><td>${v.total}</td><td class="muted">${v.count} ${v.count === 1 ? "entry" : "entries"}</td></tr>`).join("") + "</table>" +
-    "<details><summary>Extra check: do the numbers look natural?</summary>" +
+    "<details><summary>Extra number check</summary>" +
     "<p>Real money amounts start with small digits more often than big ones. " +
     "Here is how often each first digit appears, next to what you'd expect:</p><p>" +
     Object.entries(r.benford).map(([d,v]) => d + ": " + v.observed + " (expected " + v.expected + ")").join(" · ") +
@@ -2164,7 +2588,7 @@ function renderFintrace(r){
   if(save) save.onclick = () => {
     const blob = new Blob([window.__fintraceReport || ""], {type:"text/markdown"});
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "money-check-report.md"; a.click();
+    a.href = URL.createObjectURL(blob); a.download = "money check report.md"; a.click();
     URL.revokeObjectURL(a.href);
   };
 }
@@ -2200,18 +2624,18 @@ $("#body-worldlens").innerHTML = `
 <div class="grid">
  <div class="card"><h3>Words to translate</h3>
   <div class="row" style="margin-top:0"><input id="wText" aria-label="Words to translate" value="Bahnhof Ausgang Rechnung danke"><button class="primary" id="wGo">Translate</button></div>
-  <p class="muted small">Words Aanvi doesn't know are skipped — never guessed.</p>
+  <p class="muted small">Unknown words are skipped.</p>
   <h3 style="margin-top:16px">Add your own word</h3>
   <div class="row"><input id="wWord" aria-label="Your word" placeholder="Heimweh"><input id="wMeaning" aria-label="What it means" placeholder="homesickness">
   <button id="wAdd">Save word</button></div>
-  <p class="muted small">Your words are remembered and work everywhere, even after you close this.</p></div>
+  <p class="muted small">Your words are saved.</p></div>
  <div class="card"><h3>Meanings</h3><div class="out" id="wOut"></div></div>
 </div>`;
 $("#wGo").onclick = async () => { try{
   const r = await api("/api/worldlens", {text:$("#wText").value});
   const entries = Object.entries(r.glossary);
   const yours = Object.entries(r.your_words || {});
-  show($("#wOut"), (entries.length ? "<table>" + entries.map(([k,v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("") + "</table>" : "Aanvi doesn't know those words yet — add your own on the left.")
+  show($("#wOut"), (entries.length ? "<table>" + entries.map(([k,v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("") + "</table>" : "Aanvi doesn't know those words yet: add your own on the left.")
     + (yours.length ? "<h3 style='margin-top:12px'>Your saved words</h3><table>" +
       yours.map(([k,v]) => `<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join("") + "</table>" : ""));
 }catch(e){ fail($("#wOut"), e); } };
@@ -2235,7 +2659,7 @@ $("#body-buywise").innerHTML = `
 <div class="card" style="margin-bottom:16px"><h3>What do you want to buy?</h3>
  <div class="row"><input id="bQuery" aria-label="What do you want to buy" placeholder="e.g. wireless earbuds" style="flex:1">
  <button class="primary" id="bSearch">Search shops</button></div>
- <p class="muted small">Aanvi searches the web, brings back shop links with prices, and ranks by delivered total — price plus delivery. Prices come from search results, so check on the shop page before you pay. She never buys for you.</p>
+ <p class="muted small">Ranked by delivered total. Check the shop before paying.</p>
  <div class="out" id="bSearchOut" role="status" aria-live="polite"></div></div>
 <div class="grid">
  <div class="card"><h3>Offers you already have</h3>
@@ -2256,7 +2680,7 @@ async function buywiseSearch(){
       html += "<table><tr><th>#</th><th>Shop</th><th>Price</th><th>Delivery</th><th>You pay</th><th></th></tr>" +
         r.offers.map((o,i) => `<tr><td>${i+1}</td><td><a href="${esc(o.url)}" target="_blank" rel="noopener">${esc(o.name)}</a><div class="muted small">${esc(o.title)}</div></td><td>${o.currency} ${o.price.toFixed(2)}</td><td>${o.shipping_known ? (o.shipping === 0 ? "free" : o.currency + " " + o.shipping.toFixed(2)) : "not stated"}</td><td><b>${money(o)}</b>${o.shipping_known ? "" : ' <span class="muted small">+ delivery</span>'}</td><td>${i === 0 ? '<span class="tag ok">best</span>' + (o.saves_vs_worst > 0 ? ` <span class="muted small">saves ${o.currency} ${o.saves_vs_worst.toFixed(2)}</span>` : "") : ""}</td></tr>`).join("") + "</table>";
     } else {
-      html += "<p>No priced offers found yet — try simpler words.</p>";
+      html += "<p>No priced offers found yet: try simpler words.</p>";
     }
     if(r.unpriced && r.unpriced.length){
       html += "<h3 style='margin-top:12px'>Shops without a price in search</h3>" +
@@ -2330,10 +2754,7 @@ $("#oFromToday").onclick = async () => { try{
 /* ---------- APPS: connect your other apps, one tap ---------- */
 $("#body-apps").innerHTML = `
 <div class="card" style="margin-bottom:16px"><h3>Your apps</h3>
- <p class="muted small">Connect an app and Aanvi can read a little of it for
- you. Your keys stay on this device, are never shown back, and
- <b>Disconnect</b> deletes them here. Read-only, always — nothing is
- sent, posted, paid or deleted through a connection.</p>
+ <p class="muted small">Connect once. Read only. Disconnect deletes your key.</p>
  <div class="out" id="appsOut" role="status" aria-live="polite"></div></div>
 <div class="grid" id="appsGrid"></div>`;
 let APPS = [];
@@ -2378,7 +2799,7 @@ function wizardHtml(a){
       ${keyAlt}<div class="out" id="wizout-${a.id}"></div>`;
   }
   return steps + openBtn +
-    `<label>Address to paste where it asks for a redirect address</label>
+    `<label>Redirect address to paste</label>
      <div class="row" style="margin-top:0"><input id="redir-${a.id}" readonly value="${esc(redirect)}">
      <button data-copy="redir-${a.id}">Copy</button></div>
      <label>First code it gives you</label>
@@ -2386,8 +2807,7 @@ function wizardHtml(a){
      ${a.secret_required ? `<label>Second code it gives you</label>
      <input id="csec-${a.id}" type="password" autocomplete="off" placeholder="paste here">` : ""}
      <div class="row"><button class="primary" data-app-save="${a.id}">Save and sign in</button></div>
-     <p class="muted small">You do this once. After that, Connect is one tap.
-     The codes stay on this device.</p>
+     <p class="muted small">One time setup. Codes stay here.</p>
      ${keyAlt}<div class="out" id="wizout-${a.id}"></div>`;
 }
 async function refreshApps(){
@@ -2438,7 +2858,7 @@ function wireWizard(a){
     show(out, "Connecting…");
     try{
       const r = await api("/api/connectors", {action:"connect_key", service:a.id, fields});
-      show($("#appsOut"), `<span class="tag ok">connected</span> ${esc(a.name)}${r.account ? " · " + esc(r.account) : ""} — welcome in.`);
+      show($("#appsOut"), `<span class="tag ok">connected</span> ${esc(a.name)}${r.account ? " · " + esc(r.account) : ""}: welcome in.`);
       refreshApps();
     }catch(e){ fail(out, e); }
   });
@@ -2488,7 +2908,7 @@ $("#body-learn").innerHTML = `
   <h3 style="margin-top:16px">Find my level</h3>
   <div class="out" id="placementOut"></div>
   <div class="row"><button id="placementGo">Set my level from answers</button></div>
-  <p class="muted small">Honest: placement is a starting guess, phrase packs cover major languages offline, and a connected brain (PROFILE) makes any language rich. She is a practice partner, not a certified exam.</p></div>
+  <p class="muted small">Placement is a guide, not an exam.</p></div>
 </div>`;
 let learnData = null, currentLesson = null;
 function speakIn(text, lang){
@@ -2512,13 +2932,13 @@ function renderLearn(data){
     `${state.lessons_done || 0} lesson(s) · ~${state.words || 0} words · ` +
     `goal: ${esc(state.goal)}`;
   $("#learnPath").innerHTML = "<b>" + esc(data.curriculum.language) +
-    " · " + esc(data.curriculum.cefr) + "</b> — " + esc(data.curriculum.focus) +
+    " · " + esc(data.curriculum.cefr) + "</b>: " + esc(data.curriculum.focus) +
     "<ul class='clean'>" + data.curriculum.units.map((unit,i) =>
       `<li>${i + 1}. <b>${esc(unit.title)}</b> <span class="muted small">${esc(unit.talk)}</span></li>`).join("") + "</ul>";
   $("#learnUnit").innerHTML = data.curriculum.units.map((unit,i) =>
     `<option value="${i}">${i + 1}. ${esc(unit.title)}</option>`).join("");
   $("#roleplayPick").innerHTML = Object.entries(data.roleplays).map(([key, text]) =>
-    `<option value="${key}">${esc(key)} — ${esc(text.slice(0, 60))}…</option>`).join("");
+    `<option value="${key}">${esc(key)}: ${esc(text.slice(0, 60))}…</option>`).join("");
   $("#placementOut").innerHTML = data.placement_questions.map((q,i) =>
     `<label class="switch" style="display:flex;margin:6px 0"><input type="checkbox" id="place-${i}"><span class="track"></span> ${esc(q)}</label>`).join("");
 }
@@ -2553,15 +2973,15 @@ async function openLesson(){
     const index = Number(b.dataset.learnRepeat);
     const expected = currentLesson.phrases[index].phrase;
     const out = $("#learn-check-" + index);
-    if(!SR){ out.textContent = "Mic practice needs Chrome/Edge — type it in Talk instead."; return; }
+    if(!SR){ out.textContent = "Mic practice needs Chrome/Edge: type it in Talk instead."; return; }
     const rec = new SR(); rec.lang = lang; rec.interimResults = false;
     out.textContent = "Listening…";
     rec.onresult = async e => {
       const said = e.results[0][0].transcript;
       const r = await api("/api/learn", {action:"check", expected, said});
-      out.textContent = "Heard: " + said + " — " + r.check.verdict;
+      out.textContent = "Heard: " + said + ": " + r.check.verdict;
     };
-    rec.onerror = () => { out.textContent = "Couldn't hear — allow microphone, try again."; };
+    rec.onerror = () => { out.textContent = "Couldn't hear: allow microphone, try again."; };
     rec.start();
   });
 }
@@ -2610,8 +3030,8 @@ $("#body-study").innerHTML = `
   <button data-study-mode="student">🎒 Student</button>
   <button data-study-mode="research">🔬 Research</button>
   <button data-study-mode="professor">🧑‍🏫 Professor</button></div>
- <p class="muted small" id="studyIntegrity"></p>
- <details><summary>AI-use disclosure helper</summary>
+ <p class="muted small" id="studyIntegrity">She helps you learn. She never writes work to submit.</p>
+ <details><summary>AI use disclosure helper</summary>
  <p class="muted small" id="studyDisclosure"></p>
  <div class="row"><button id="disclosureCopy">Copy disclosure</button></div></details></div>
 
@@ -2628,19 +3048,29 @@ $("#body-study").innerHTML = `
    <label>Title</label><input id="materialTitle" placeholder="Cell biology notes">
    <textarea id="materialText" placeholder="Paste lecture notes, a chapter, or your own summary here"></textarea>
    <div class="row"><button class="primary" id="materialPasteGo">Use these notes</button></div></details>
-  <p class="muted small">Aanvi reads the text on this device and builds the plan, quiz and paper only from it. Scanned PDFs need OCR, which is not bundled — she will say so instead of guessing.</p>
-  <div class="out" id="materialOut">No material yet — upload notes and she will make the plan.</div></div>
+  <p class="muted small">Built only from your material. Scans need OCR.</p>
+  <div class="out" id="materialOut">No material yet: upload notes and she will make the plan.</div></div>
  <div class="card"><h3>🗣 Language progress <span>how your learning is going</span></h3>
   <div class="out" id="languageProgressOut">Loading your language progress…</div>
   <div class="row"><button id="languageProgressGo">Refresh progress</button>
   <button id="languageLearnGo">Open LEARN</button></div>
   <h3 style="margin-top:16px">Question me on this material</h3>
   <div class="row" style="margin-top:0"><select id="materialPick" aria-label="Study material" style="flex:1"></select></div>
-  <div class="row"><button class="primary" id="materialQuizGo">Start material quiz</button>
+  <div class="row"><button class="primary" id="materialDoneGo">I am done studying</button>
+  <button id="materialRetestGo">Retest weak parts</button>
+  <button id="materialQuizGo">Start material quiz</button>
   <button id="materialPaperGo">Make question paper</button>
-  <button id="materialPlanGo">Rebuild finish-early plan</button></div>
+  <button id="materialPlanGo">Rebuild finish early plan</button></div>
+  <p class="muted small">Say it or tap it. Test uses your material only.</p>
   <div class="out" id="materialQuizOut" style="margin-top:10px"></div>
-  <div class="out" id="materialPaperOut" style="margin-top:10px"></div></div>
+  <div class="out" id="materialPaperOut" style="margin-top:10px"></div>
+  <h3 style="margin-top:16px">🌐 Latest on this topic</h3>
+  <p class="muted small">Your material stays apart from web sources.</p>
+  <label>Topic <span class="muted small">leave blank to use your material</span></label>
+  <input id="latestTopic" placeholder="Photosynthesis research">
+  <div class="row"><button class="primary" id="materialLatestGo">Bring me up to date</button>
+  <button id="assignmentLatestGo">Latest for my assignment</button></div>
+  <div class="out" id="latestOut" style="margin-top:10px" aria-live="polite">Tap once. She checks the web and shows dates and links.</div></div>
 </div>
 <div class="card" style="margin-bottom:16px"><h3>🗓 Study planner <span>your week, streamlined</span></h3>
  <div class="out" id="plannerOut"></div>
@@ -2653,23 +3083,25 @@ $("#body-study").innerHTML = `
  <button id="meetJoin">Join Meet</button></div>
  <div class="row"><a href="/api/study/download?format=ics"><button type="button">⬇ Export calendar (.ics)</button></a>
  <button id="syncReminders">Sync assignments → reminders</button>
- <span class="muted small" id="plannerMsg">Calendar sync, honestly: .ics imports into Google/Apple/Outlook; sessions also get an Add-to-Google-Calendar link. Reading your Google Calendar is in APPS (read-only) — Aanvi never writes to it without a scope you grant there. Meet links are yours; she cannot create one without your Google account.</span></div></div>
+ <span class="muted small" id="plannerMsg">Export or add sessions to your calendar.</span></div></div>
 <div class="grid">
  <div class="card"><h3>📚 Assignments <span>broken into doable steps</span></h3>
   <label>Title</label><input id="asTitle" placeholder="History essay">
+  <label>Subject or topic</label><input id="asSubject" placeholder="Modern history">
+  <label class="row" style="align-items:center"><input type="checkbox" id="asLatest" checked style="width:auto"> Add latest web sources</label>
   <div class="row"><select id="asKind" aria-label="Kind">
    <option>essay</option><option>exam</option><option>presentation</option>
    <option>lab</option><option>project</option></select>
   <input type="date" id="asDue" aria-label="Due date">
   <button class="primary" id="asAdd">Plan it</button></div>
   <div class="out" id="asList" style="margin-top:10px"></div>
-  <h3 style="margin-top:16px">Self-prep plan</h3>
+  <h3 style="margin-top:16px">Self prep plan</h3>
   <div class="row"><label style="margin:0">Days <input id="planDays" type="number" value="7" min="1" max="90" style="width:80px;display:inline-block"></label>
   <label style="margin:0">Minutes/day <input id="planMins" type="number" value="50" min="10" max="480" style="width:90px;display:inline-block"></label>
   <button id="planGo">Make my plan</button></div>
   <div class="out" id="planOut" style="margin-top:10px"></div></div>
  <div class="card"><h3>🃏 Flashcards <span>spaced repetition, honest recall</span></h3>
-  <label>Notes — one card per line: Question = Answer, or **term** in a sentence</label>
+  <label>One card per line: Question = Answer</label>
   <textarea id="fcText" placeholder="Capital of Nepal? = Kathmandu&#10;The **mitochondria** makes energy in the cell"></textarea>
   <div class="row"><button class="primary" id="fcAdd">Make flashcards</button></div>
   <div class="out" id="fcOut" style="margin-top:10px"></div>
@@ -2687,21 +3119,21 @@ $("#body-study").innerHTML = `
   <input id="citeTitle" aria-label="Title" placeholder="Title of the work"></div>
   <label>Journal / publisher / site</label><input id="citeSource">
   <label>Link (optional)</label><input id="citeUrl" placeholder="https://…">
-  <label>Your notes, in your own words (research log)</label>
+  <label>Your notes (research log)</label>
   <textarea id="citeNotes" placeholder="What this source actually says, and how you will use it"></textarea>
   <div class="row"><button class="primary" id="citeGo">Format + log source</button></div>
   <div class="out" id="citeOut" style="margin-top:10px"></div>
   <h3 style="margin-top:16px">Source log</h3><div class="out" id="sourceList"></div></div>
  <div class="card"><h3>📊 Presentation / doc <span>prepared in the background</span></h3>
-  <p class="muted small">Give a prompt; Aanvi prepares slides + speaker notes while you do other things — brain-enhanced if a brain is connected in PROFILE, template otherwise, labelled either way. Download PPTX, DOCX or Markdown. References come only from your source log.</p>
-  <label>Prompt</label><input id="deckPrompt" placeholder="Photosynthesis for first-years">
+  <p class="muted small">Give a prompt. Download slides or a doc.</p>
+  <label>Prompt</label><input id="deckPrompt" placeholder="Photosynthesis for first years">
   <div class="row"><label style="margin:0">Slides <input id="deckSlides" type="number" value="8" min="4" max="20" style="width:80px;display:inline-block"></label>
   <button class="primary" id="deckGo">Prepare in background</button></div>
   <div class="out" id="deckJobs" style="margin-top:10px"></div>
   <h3 style="margin-top:16px">Professor tools</h3>
   <label>Lesson topic</label><input id="lessonTopic" placeholder="Supply and demand">
   <div class="row"><button id="lessonGo">Lesson plan</button></div>
-  <label>Rubric criteria — one per line</label>
+  <label>Rubric criteria: one per line</label>
   <textarea id="rubricText" placeholder="Argument&#10;Evidence&#10;Citations"></textarea>
   <div class="row"><button id="rubricGo">Build rubric</button></div>
   <div class="out" id="profOut" style="margin-top:10px"></div></div>
@@ -2724,7 +3156,7 @@ function currentMaterial(){
 function renderLanguageProgress(progress){
   if(!progress) return;
   $("#languageProgressOut").innerHTML =
-    `<b>${esc(progress.language)} · ${esc(progress.cefr)}</b> — ${esc(progress.focus)}<br>` +
+    `<b>${esc(progress.language)} · ${esc(progress.cefr)}</b>: ${esc(progress.focus)}<br>` +
     `🔥 ${progress.streak}-day streak · ⭐ ${progress.xp} XP · ${progress.lessons_done} lesson(s) · ~${progress.words} words<br>` +
     `🃏 ${progress.flashcards} language card(s) · ${progress.cards_due} due · ${progress.cards_mastered} mastered<br>` +
     `<b>${esc(progress.verdict)}</b><br>Next: ${esc(progress.next_step)}` +
@@ -2743,15 +3175,21 @@ function renderMaterials(){
   else if(materials.length) pick.value = String(materials[materials.length - 1].id);
   const material = currentMaterial();
   if(!material){
-    $("#materialOut").textContent = "No material yet — upload notes and she will make the plan.";
+    $("#materialOut").textContent = "No material yet: upload notes and she will make the plan.";
     return;
   }
   const plan = material.plan || {};
+  const loop = material.study_loop || {};
+  const retestButton = $("#materialRetestGo");
+  if(retestButton) retestButton.disabled = !(loop.weak_sections || []).length;
   $("#materialOut").innerHTML =
     `<b>${esc(material.title)}</b> <span class="muted small">${esc(material.filename)} · ${material.words} words · ${material.sections.length} section(s) · ~${material.reading_minutes} min read · ${material.flashcards_made || 0} flashcards made</span><br>` +
     `<span class="muted small">Sections: ${material.sections.map(x => esc(x.title)).join(" · ")}</span><br>` +
     `<span class="muted small">Key terms: ${esc((material.key_terms || []).slice(0, 12).join(", "))}</span>` +
-    (plan.sessions ? `<h4>Finish-early plan</h4><p class="muted small">Finish learning by <b>${esc(plan.finish_learning_by)}</b>; exam-ready by <b>${esc(plan.exam_ready_by)}</b>. ${esc(plan.note || "")}</p><ul class="clean">` +
+    ((loop.weak_sections || []).length ?
+      `<br><b>Study again:</b> ${esc(loop.weak_sections.join(", "))}` :
+      loop.status === "strong" ? `<br><b>Strong.</b> Last test ${loop.last_percent}%.` : "") +
+    (plan.sessions ? `<h4>Finish early plan</h4><p class="muted small">Finish learning by <b>${esc(plan.finish_learning_by)}</b>; exam ready by <b>${esc(plan.exam_ready_by)}</b>. ${esc(plan.note || "")}</p><ul class="clean">` +
       plan.sessions.map(session => `<li class="taskrow"><input type="checkbox" class="tick" data-material-session="${session.id}" ${session.done ? "checked" : ""} aria-label="Plan day done"><span class="grow ${session.done ? "done" : ""}"><b>Day ${session.day} · ${esc(session.date)}</b> · ${session.minutes}m · ${esc(session.kind)}<br>${esc(session.focus)}</span></li>`).join("") + "</ul>" : "");
   document.querySelectorAll("[data-material-session]").forEach(box => box.onchange = async () => {
     const r = await api("/api/study", {action:"material_plan_done", id:material.id,
@@ -2763,7 +3201,7 @@ function renderMaterials(){
 async function materialUpload(file){
   if(!file) return;
   $("#materialFileName").textContent = file.name;
-  show($("#materialOut"), "Reading " + esc(file.name) + " and making your finish-early plan…");
+  show($("#materialOut"), "Reading " + esc(file.name) + " and making your finish early plan…");
   try{
     const q = new URLSearchParams({filename:file.name,
       subject:$("#materialSubject").value, days:$("#materialDays").value,
@@ -2787,7 +3225,7 @@ materialFile.onchange = () => materialUpload(materialFile.files[0]);
 materialDrop.addEventListener("drop", e => materialUpload(e.dataTransfer.files[0]));
 $("#materialPasteGo").onclick = async () => {
   try{
-    const title = $("#materialTitle").value.trim() || "pasted-notes";
+    const title = $("#materialTitle").value.trim() || "pasted notes";
     const r = await api("/api/study", {action:"material_text",
       filename:title + ".txt", text:$("#materialText").value,
       subject:$("#materialSubject").value,
@@ -2811,11 +3249,21 @@ function askMaterialQuiz(){
     api("/api/study", {action:"material_quiz_score",
       id:materialQuizState.materialId, answers:materialQuizState.answers})
       .then(r => {
+        const plan = r.result.restudy_plan || [];
         $("#materialQuizOut").innerHTML =
-          `🏆 Material quiz: <b>${r.result.score}/${r.result.of} (${r.result.percent}%)</b><br>` +
-          (r.result.weak_sections.length ? "Repair next: <b>" + esc(r.result.weak_sections.join(", ")) + "</b><br>" : "No weak sections this time.<br>") +
-          esc(r.result.next_step) + "<ul class='clean'>" +
-          r.result.rows.map(row => `<li>${row.right ? "✓" : "✕"} ${esc(row.section)} — answer: <b>${esc(row.answer)}</b><br><span class="muted small">${esc(row.explain)}</span></li>`).join("") + "</ul>";
+          `🏆 Score: <b>${r.result.score}/${r.result.of} (${r.result.percent}%)</b><br>` +
+          (r.result.strong ? "<b>Strong.</b> No weak parts.<br>" :
+            "Study again: <b>" + esc(r.result.weak_sections.join(", ")) + "</b><br>") +
+          esc(r.result.next_step) +
+          (plan.length ? "<h4>Your study again plan</h4>" + plan.map(item =>
+            `<div><b>${esc(item.section)}</b> · ${item.minutes} min<ul class="clean">` +
+            item.steps.map(step => `<li>${esc(step)}</li>`).join("") +
+            "</ul></div>").join("") +
+            `<div class="row"><button class="primary" id="materialRetestNow">Retest weak parts</button></div>` : "") +
+          "<ul class='clean'>" +
+          r.result.rows.map(row => `<li>${row.right ? "✓" : "✕"} ${esc(row.section)}: answer: <b>${esc(row.answer)}</b><br><span class="muted small">${esc(row.explain)}</span></li>`).join("") + "</ul>";
+        const retestNow = $("#materialRetestNow");
+        if(retestNow) retestNow.onclick = () => startMaterialTest("material_retest");
         renderLanguageProgress(r.language_progress);
         renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
                      disclosure:$("#studyDisclosure").textContent});
@@ -2823,8 +3271,10 @@ function askMaterialQuiz(){
     return;
   }
   const q = items[index];
+  const modeLabel = materialQuizState.mode === "retest" ? "Retest weak parts" :
+    materialQuizState.mode === "done" ? "Done studying test" : "Material quiz";
   $("#materialQuizOut").innerHTML =
-    `<b>${index + 1}/${items.length} · ${esc(q.section)}</b><br>${esc(q.front)}` +
+    `<b>${esc(modeLabel)} · ${index + 1}/${items.length} · ${esc(q.section)}</b><br>${esc(q.front)}` +
     `<div class="row">${q.choices.map(choice =>
       `<button data-material-choice="${esc(choice)}">${esc(choice)}</button>`).join("")}</div>`;
   document.querySelectorAll("[data-material-choice]").forEach(b => b.onclick = () => {
@@ -2833,15 +3283,21 @@ function askMaterialQuiz(){
     askMaterialQuiz();
   });
 }
-$("#materialQuizGo").onclick = async () => {
+async function startMaterialTest(action){
   const material = currentMaterial();
   if(!material){ $("#materialQuizOut").textContent = "Upload material first."; return; }
   try{
-    const r = await api("/api/study", {action:"material_quiz", id:material.id, count:8});
-    materialQuizState = {items:r.quiz, index:0, answers:{}, materialId:material.id};
+    const body = {action, id:material.id};
+    if(action === "material_quiz") body.count = 8;
+    const r = await api("/api/study", body);
+    materialQuizState = {items:r.quiz, index:0, answers:{},
+      materialId:material.id, mode:r.mode || action};
     askMaterialQuiz();
   }catch(e){ fail($("#materialQuizOut"), e); }
-};
+}
+$("#materialDoneGo").onclick = () => startMaterialTest("material_done");
+$("#materialRetestGo").onclick = () => startMaterialTest("material_retest");
+$("#materialQuizGo").onclick = () => startMaterialTest("material_quiz");
 $("#materialPaperGo").onclick = async () => {
   const material = currentMaterial();
   if(!material){ $("#materialPaperOut").textContent = "Upload material first."; return; }
@@ -2856,8 +3312,8 @@ $("#materialPaperGo").onclick = async () => {
         `<li>(${q.marks}) ${esc(q.question)}</li>`).join("") + "</ol>" +
       `<h4>Section C · Long answers</h4><ol>` + paper.section_c.map(q =>
         `<li>(${q.marks}) ${esc(q.question)}</li>`).join("") + "</ol>" +
-      `<details><summary>Answer key — open only after the timer</summary><ol>` +
-      paper.section_a.map(q => `<li><b>${esc(q.answer)}</b> — ${esc(q.explain)}</li>`).join("") +
+      `<details><summary>Answer key</summary><ol>` +
+      paper.section_a.map(q => `<li><b>${esc(q.answer)}</b>: ${esc(q.explain)}</li>`).join("") +
       "</ol></details>" +
       `<div class="row"><a href="/api/study/download?paper=${paper.id}&format=md"><button type="button">⬇ Question paper</button></a>` +
       `<a href="/api/study/download?paper=${paper.id}&answers=1&format=md"><button type="button">⬇ Paper + answer key</button></a></div>` +
@@ -2865,6 +3321,72 @@ $("#materialPaperGo").onclick = async () => {
     renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
                  disclosure:$("#studyDisclosure").textContent});
   }catch(e){ fail($("#materialPaperOut"), e); }
+};
+function latestSourceHtml(source){
+  return `<li><a href="${esc(source.url)}" target="_blank" rel="noopener"><b>${esc(source.title)}</b></a><br>` +
+    `<span class="muted small">${esc(source.site)} · ${esc(source.date_label)} · checked ${esc(source.checked_label)}</span>` +
+    (source.snippet ? `<br>${esc(source.snippet)}` : "") + `</li>`;
+}
+function renderLatest(latest){
+  if(!latest) return;
+  const material = latest.from_material || {};
+  const support = latest.assignment_support;
+  $("#latestOut").innerHTML =
+    `<b>${esc(latest.topic)}</b><br><span class="muted small">Checked ${esc(latest.checked_label)}. ${esc(latest.message)}</span>` +
+    `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px;margin-top:12px">` +
+    `<section><h4>From your material</h4><b>${esc(material.title || "No material uploaded")}</b>` +
+    ((material.sections || []).length ? `<br><span class="muted small">${material.sections.map(esc).join(" · ")}</span>` : "") +
+    ((material.points || []).length ? "<ul class='clean'>" + material.points.map(point =>
+      `<li><b>${esc(point.section)}</b><br>${esc(point.text)}</li>`).join("") + "</ul>"
+      : `<p class="muted small">${esc(material.note || "")}</p>`) + `</section>` +
+    `<section><h4>Latest from the web</h4>` +
+    ((latest.latest_web || []).length ? "<ul class='clean'>" +
+      latest.latest_web.map(latestSourceHtml).join("") + "</ul>"
+      : `<p>${esc(latest.message)}</p>`) + `</section></div>` +
+    ((latest.changed || []).length ? `<h4>What may be new</h4><ul class='clean'>` +
+      latest.changed.map(item => `<li><a href="${esc(item.url)}" target="_blank" rel="noopener">${esc(item.title)}</a> ` +
+        `<span class="muted small">${esc(item.date_label)}</span><br>${item.reasons.map(esc).join(". ")}. ${esc(item.note)}</li>`).join("") + "</ul>" : "") +
+    ((latest.focus || []).length ? `<h4>Focus next</h4><ul class='clean'>` +
+      latest.focus.map(item => `<li>${esc(item)}</li>`).join("") + "</ul>" : "") +
+    (support ? `<h4>Assignment help</h4><p class="muted small">${esc(support.honesty)}</p>` +
+      `<b>Outline</b><ol>` + support.outline.map(item => `<li>${esc(item)}</li>`).join("") + "</ol>" +
+      ((support.flags || []).length ? `<b>Check before you finalise</b><ul class='clean'>` +
+        support.flags.map(flag => `<li><a href="${esc(flag.url)}" target="_blank" rel="noopener">${esc(flag.title)}</a> ` +
+          `<span class="muted small">${esc(flag.date_label)}</span><br>${esc(flag.note)}</li>`).join("") + "</ul>" : "") +
+      ((support.citations || []).length ? `<b>Citations to check</b><ul class='clean'>` +
+        support.citations.map(item => `<li>${esc(item)}</li>`).join("") + "</ul>" : "") : "") +
+    ((latest.quiz || []).length ? `<details><summary>Quick quiz with source labels</summary><ol>` +
+      latest.quiz.map(question => `<li><b>${esc(question.source_label)}</b><br>${esc(question.front)}<br>` +
+        `<span class="muted small">${question.choices.map(esc).join(" · ")}</span>` +
+        (question.url ? `<br><a href="${esc(question.url)}" target="_blank" rel="noopener">Open source</a> <span class="muted small">${esc(question.date_label || "")}</span>` : "") +
+        `</li>`).join("") + "</ol></details>" : "") +
+    `<p class="muted small">${esc(latest.comparison_note || "")} ${esc(latest.note || "")}</p>`;
+}
+$("#materialLatestGo").onclick = async () => {
+  const material = currentMaterial();
+  show($("#latestOut"), "Checking the web now.");
+  try{
+    const r = await api("/api/study", {action:"material_latest",
+      id:material ? material.id : undefined,
+      topic:$("#latestTopic").value.trim()});
+    renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                 disclosure:$("#studyDisclosure").textContent});
+    renderLatest(r.latest);
+  }catch(e){ fail($("#latestOut"), e); }
+};
+$("#assignmentLatestGo").onclick = async () => {
+  const assignments = (studyState && studyState.assignments) || [];
+  const assignment = assignments[assignments.length - 1];
+  show($("#latestOut"), "Checking latest assignment sources.");
+  try{
+    const r = await api("/api/study", {action:"assignment_latest",
+      id:assignment ? assignment.id : undefined,
+      topic:$("#latestTopic").value.trim() || $("#asTitle").value.trim(),
+      subject:$("#asSubject").value.trim()});
+    renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                 disclosure:$("#studyDisclosure").textContent});
+    renderLatest(r.latest);
+  }catch(e){ fail($("#latestOut"), e); }
 };
 $("#languageProgressGo").onclick = async () => {
   const r = await api("/api/study", {action:"language_progress"});
@@ -2883,13 +3405,26 @@ document.querySelectorAll("[data-study-mode]").forEach(b => {
        <span class="muted small">${esc(a.kind)}${a.due ? " · due " + esc(a.due) : ""} · ${done.length}/${(a.steps||[]).length} steps</span>
        <ul class="clean">${(a.steps||[]).map((step,i) =>
          `<li class="taskrow"><input type="checkbox" class="tick" data-as-step="${a.id}:${i}" ${done.includes(i) ? "checked" : ""} aria-label="Step done">
-          <span class="grow ${done.includes(i) ? "done" : ""}">${esc(step)}</span></li>`).join("")}</ul></div>`;
-    }).join("") : "No assignments yet — plan one above.";
+          <span class="grow ${done.includes(i) ? "done" : ""}">${esc(step)}</span></li>`).join("")}</ul>
+       <div class="row"><button class="mini" data-as-latest="${a.id}">Latest sources</button>
+       ${a.latest_web ? `<span class="muted small">${(a.latest_web.latest_web || []).length} web source(s) · checked ${esc(a.latest_web.checked_label)}</span>` : ""}</div></div>`;
+    }).join("") : "No assignments yet: plan one above.";
   document.querySelectorAll("[data-as-step]").forEach(box => box.onchange = async () => {
     const [id, step] = box.dataset.asStep.split(":").map(Number);
     const r = await api("/api/study", {action:"assignment_step", id, step});
     renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
                  disclosure:$("#studyDisclosure").textContent});
+  });
+  document.querySelectorAll("[data-as-latest]").forEach(button => button.onclick = async () => {
+    show($("#latestOut"), "Checking latest assignment sources.");
+    try{
+      const r = await api("/api/study", {action:"assignment_latest",
+        id:Number(button.dataset.asLatest)});
+      renderStudy({study:r.study, integrity:$("#studyIntegrity").textContent,
+                   disclosure:$("#studyDisclosure").textContent});
+      renderLatest(r.latest);
+      $("#latestOut").scrollIntoView({behavior:"smooth", block:"center"});
+    }catch(e){ fail($("#latestOut"), e); }
   });
   const due = data.due_cards || [];
   $("#fcDue").innerHTML = due.length ? due.map(c =>
@@ -2899,7 +3434,7 @@ document.querySelectorAll("[data-study-mode]").forEach(b => {
      <div class="row"><button class="mini" data-fc-known="${c.id}">I knew it ✓</button>
      <button class="mini" data-fc-unknown="${c.id}">Not yet</button>
      <span class="muted small">box ${c.box} · reviewed ${c.reviews || 0}</span></div></div>`).join("")
-    : "Nothing due. Make cards above, or rest — spacing works.";
+    : "Nothing due. Make cards above, or rest: spacing works.";
   document.querySelectorAll("[data-fc-show]").forEach(b => b.onclick = () => {
     const card = studyState.flashcards.find(c => c.id === Number(b.dataset.fcShow));
     $("#fc-back-" + card.id).textContent = card.back;
@@ -2915,7 +3450,9 @@ document.querySelectorAll("[data-study-mode]").forEach(b => {
   $("#sourceList").innerHTML = studyState.sources.length ?
     "<ul class='clean'>" + studyState.sources.slice().reverse().map(src =>
       `<li>${esc(src.reference || src.title)}
-       <br><span class="muted small">credibility ${src.check ? src.check.score + "/" + src.check.of : "?"} — ${esc(src.check ? src.check.verdict : "")}</span></li>`).join("") + "</ul>"
+       ${src.url ? `<br><a href="${esc(src.url)}" target="_blank" rel="noopener">Open source</a>` : ""}
+       ${src.date_label ? ` <span class="muted small">${esc(src.date_label)}</span>` : ""}
+       <br><span class="muted small">credibility ${src.check ? src.check.score + "/" + src.check.of : "?"}: ${esc(src.check ? src.check.verdict : "")}</span></li>`).join("") + "</ul>"
     : "No sources logged yet.";
 }
 async function refreshPlanner(){
@@ -2931,7 +3468,7 @@ async function refreshPlanner(){
         if(day.cards_due) bits.push("🃏 " + day.cards_due + " card(s) due");
         day.sessions.forEach(sess => bits.push("🎥 " + sess.title + " " +
           String(sess.when).slice(11,16) + (sess.meet ? " · Meet saved" : "")));
-        return `<li><b>${esc(day.date)}</b> — ${bits.length ? esc(bits.join(" · ")) : "<span class='muted'>clear</span>"}</li>`;
+        return `<li><b>${esc(day.date)}</b>: ${bits.length ? esc(bits.join(" · ")) : "<span class='muted'>clear</span>"}</li>`;
       }).join("") + "</ul>";
   }catch(e){ fail($("#plannerOut"), e); }
 }
@@ -2967,7 +3504,7 @@ $("#quizGo").onclick = async () => {
   quizState = {items:r.quiz, index:0, score:0};
   $("#quizScore").textContent = "";
   if(!r.quiz.length){
-    $("#quizOut").textContent = "Make at least 2 flashcards first — the quiz builds itself from them.";
+    $("#quizOut").textContent = "Make at least 2 flashcards first: the quiz builds itself from them.";
     return;
   }
   askQuiz();
@@ -2976,7 +3513,7 @@ function askQuiz(){
   const {items, index, score} = quizState;
   if(index >= items.length){
     $("#quizOut").innerHTML = `🏆 Quiz done: <b>${score}/${items.length}</b>. ` +
-      (score === items.length ? "Perfect recall." : "The missed ones return sooner — that is the system working.");
+      (score === items.length ? "Perfect recall." : "The missed ones return sooner: that is the system working.");
     $("#quizScore").textContent = score + "/" + items.length;
     refreshStudy();
     return;
@@ -2990,7 +3527,7 @@ function askQuiz(){
     const right = b.dataset.quizChoice === q.answer;
     if(right) quizState.score++;
     $("#quizFeedback").innerHTML = right ? "✓ Correct." :
-      "Not quite — <b>" + esc(q.answer) + "</b>.";
+      "Not quite: <b>" + esc(q.answer) + "</b>.";
     if(q.id) await api("/api/study", {action:"review", id:q.id, known:right}).catch(() => {});
     quizState.index++;
     setTimeout(askQuiz, 1000);
@@ -3013,15 +3550,19 @@ $("#disclosureCopy").onclick = async () => {
 };
 $("#asAdd").onclick = async () => {
   if(!$("#asTitle").value.trim()) return;
-  await api("/api/study", {action:"assignment", title:$("#asTitle").value,
-    kind:$("#asKind").value, due:$("#asDue").value || undefined});
-  $("#asTitle").value = ""; refreshStudy();
+  const r = await api("/api/study", {action:"assignment",
+    title:$("#asTitle").value, subject:$("#asSubject").value,
+    kind:$("#asKind").value, due:$("#asDue").value || undefined,
+    latest_sources:$("#asLatest").checked});
+  $("#asTitle").value = ""; $("#asSubject").value = "";
+  await refreshStudy();
+  if(r.latest) renderLatest(r.latest);
 };
 $("#planGo").onclick = async () => {
   const r = await api("/api/study", {action:"plan",
     days:Number($("#planDays").value), minutes:Number($("#planMins").value)});
   $("#planOut").innerHTML = "<ul class='clean'>" + r.plan.map(d =>
-    `<li><b>Day ${d.day}</b> · ${d.minutes}m — ${esc(d.focus)}</li>`).join("") + "</ul>";
+    `<li><b>Day ${d.day}</b> · ${d.minutes}m: ${esc(d.focus)}</li>`).join("") + "</ul>";
 };
 $("#fcAdd").onclick = async () => {
   const r = await api("/api/study", {action:"flashcards", text:$("#fcText").value});
@@ -3057,7 +3598,7 @@ async function refreshDeckJobs(){
        <a href="/api/study/download?id=${job.id}&format=docx"><button type="button">⬇ DOCX</button></a>
        <a href="/api/study/download?id=${job.id}&format=md"><button type="button">⬇ Markdown</button></a></div>` : "") +
      "</li>").join("") + "</ul>"
-    : "Nothing prepared yet — give a prompt above.";
+    : "Nothing prepared yet: give a prompt above.";
   if(r.jobs.some(job => job.status === "preparing"))
     setTimeout(() => refreshDeckJobs().catch(() => {}), 2500);
 }
@@ -3066,7 +3607,7 @@ $("#deckGo").onclick = async () => {
   await api("/api/study", {action:"deck", prompt:$("#deckPrompt").value,
     slides:Number($("#deckSlides").value),
     mode: studyState ? studyState.mode : "student"});
-  show($("#deckJobs"), "Preparing in the background — keep talking, it will appear here.");
+  show($("#deckJobs"), "Preparing in the background: keep talking, it will appear here.");
   setTimeout(() => refreshDeckJobs().catch(() => {}), 800);
 };
 $("#lessonGo").onclick = async () => {
@@ -3087,25 +3628,15 @@ $("#rubricGo").onclick = async () => {
 $("#body-grow").innerHTML = `
 <div class="grid">
  <div class="card"><h3>🌱 Ask for a new feature</h3>
-  <p class="muted small">Say it plainly — or while talking: “I wish you could track water glasses”.</p>
+  <p class="muted small">Try: “I wish you could track water glasses”.</p>
   <div class="row" style="margin-top:0"><input id="growWish" aria-label="Feature wish"
    placeholder="track water glasses every day">
   <button class="primary" id="growAsk">Draft it</button></div>
   <div class="out" id="growOut" style="margin-top:10px"></div>
   <h3 style="margin-top:16px">Grow in your direction</h3>
-  <p class="muted small">From what Aanvi has learned about you — you choose, always.</p>
+  <p class="muted small">Ideas from what she knows. You choose.</p>
   <div class="out" id="growSuggest"></div>
-  <details><summary>Honest limits — how smart is the drafting?</summary>
-  <p>Without a local smart helper (PROFILE), drafting is simple
-  pattern-matching: she recognises track / remind / note / open /
-  find wishes and turns them into a safe recipe. With Ollama or
-  LM Studio connected, answers get richer, but the rule never
-  changes: <b>she does not write and run her own code</b>. Installed
-  skills are declarative recipes (a trigger phrase + one action her
-  existing engine already knows), reviewed by you, removable
-  anytime. Anything needing login, payment, sending or posting is
-  marked blocked for auto-install and explained — that needs your
-  hands or a connector in APPS.</p></details></div>
+  <details><summary>Honest limits</summary><p>Safe recipes only. She never runs her own code. Login, payment and sending stay blocked.</p></details></div>
  <div class="card"><h3>Review before anything installs</h3>
   <div class="out" id="growProposals"></div>
   <h3 style="margin-top:16px">Installed skills</h3>
@@ -3125,7 +3656,7 @@ function renderGrow(data){
        <button class="primary mini" data-grow-install="${p.id}" ${p.blocked ? "disabled" : ""}>Approve + install</button>
        <button class="mini" data-grow-reject="${p.id}">Reject</button></div>` : ""}
      </li>`).join("") + "</ul>"
-    : "No proposals yet — ask for a feature on the left.";
+    : "No proposals yet: ask for a feature on the left.";
   const skills = data.skills || [];
   $("#growSkills").innerHTML = skills.length ? "<ul class='clean'>" + skills.map(k =>
     `<li class="taskrow"><span class="grow">🌱 <b>${esc(k.title)}</b>
@@ -3137,10 +3668,10 @@ function renderGrow(data){
     suggestions.map(x => `<li class="taskrow"><span class="grow"><b>${esc(x.title)}</b>
      <br><span class="muted small">${esc(x.why)}</span></span>
      <button class="mini" data-grow-wish="${esc(x.wish)}">Draft this</button></li>`).join("") + "</ul>"
-    : "Talk with Aanvi a little — suggestions grow from that.";
+    : "Talk with Aanvi a little: suggestions grow from that.";
   document.querySelectorAll("[data-grow-install]").forEach(b => b.onclick = async () => {
     try{ const r = await api("/api/grow", {action:"install", id:Number(b.dataset.growInstall)});
-      show($("#growOut"), "🌱 Installed: <b>" + esc(r.skill.title) + "</b> — say “" + esc(r.skill.trigger) + " …” anytime.");
+      show($("#growOut"), "🌱 Installed: <b>" + esc(r.skill.title) + "</b>: say “" + esc(r.skill.trigger) + " …” anytime.");
       renderState(r.state); refreshGrow();
     }catch(e){ fail($("#growOut"), e); } });
   document.querySelectorAll("[data-grow-reject]").forEach(b => b.onclick = async () => {
@@ -3163,7 +3694,7 @@ $("#growAsk").onclick = async () => {
   try{
     const r = await api("/api/grow", {action:"request", text:$("#growWish").value});
     $("#growWish").value = "";
-    show($("#growOut"), "Drafted and sandbox-tested. Review it on the right — nothing installs without your approval." +
+    show($("#growOut"), "Drafted and sandbox tested. Review it on the right: nothing installs without your approval." +
       (r.proposal.blocked ? "<br><span class='err'>" + esc(r.proposal.blocked_reason) + "</span>" : ""));
     renderState(r.state); refreshGrow();
   }catch(e){ fail($("#growOut"), e); }
@@ -3174,7 +3705,7 @@ $("#growWish").addEventListener("keydown", e => { if(e.key === "Enter") $("#grow
 $("#body-profile").innerHTML = `
 <div class="grid">
  <div class="card"><h3>Your profile <span>private, only on this device</span></h3>
-  <label>Username</label><input id="pUser" autocomplete="username" placeholder="your-username">
+  <label>Username</label><input id="pUser" autocomplete="username" placeholder="username">
   <label>Password (8+ characters)</label><input id="pPass" type="password" autocomplete="current-password">
   <label>Display name</label><input id="pName" placeholder="Your name">
   <label>Your language</label>
@@ -3185,10 +3716,8 @@ $("#body-profile").innerHTML = `
   <label>Status</label><div class="out" id="pOut"></div></div>
  <div class="card"><h3>Smarter answers <span>optional and free</span></h3>
   <div class="out" id="llmOut"></div>
-  <p class="muted small">With a free helper running on this device, <b>Ask smarter</b>
-  gives fuller answers. Without it, Aanvi still answers from what she remembers.
-  Either way, nothing leaves this device.</p>
-  <details><summary>How to turn it on (for technical users)</summary>
+  <p class="muted small">Optional. Without it, she answers from memory.</p>
+  <details><summary>How to turn it on</summary>
   <p>Install Ollama from ollama.com, run <span class="mono">ollama pull llama3.2</span>,
   then use <b>Ask smarter</b> in AANVI. LM Studio works too:
   <span class="mono">AANVI_LLM_KIND=openai AANVI_LLM_URL=http://127.0.0.1:1234 python3 server.py</span>.</p></details>
@@ -3196,9 +3725,7 @@ $("#body-profile").innerHTML = `
   <div class="row"><button class="primary" id="sExport">Download my data</button>
   <label class="switch" style="cursor:pointer"><input type="file" id="sFile" accept=".json,application/json" style="display:none">
   <span class="track"></span> bring my data in</label></div>
-  <p class="muted small">One file with everything — memories, tasks, lists and shared notes.
-  Open it on another device to pick up where you left off. Bringing data in adds to
-  what's already here; nothing is erased.</p>
+  <p class="muted small">One file moves your Aanvi. Nothing is erased.</p>
   <div class="out" id="sOut"></div></div>
  <div class="card"><h3>How Aanvi knows you <span>yours to change or erase</span></h3>
   <div class="out" id="personaOut">Learning…</div>
@@ -3215,18 +3742,9 @@ $("#body-profile").innerHTML = `
   <label>Her voice on this device</label><select id="voicePick"></select>
   <div class="row"><button class="primary" id="perSave">Save how she knows me</button>
   <button id="perForget">Forget what she learned</button></div>
-  <p class="muted small">She also learns gently from what you tell her — “call me …”,
-  “keep answers short”, “be playful”. Nothing sensitive is guessed, and this
-  travels with your data file to your other devices.</p></div>
- <div class="card" style="grid-column:1/-1"><h3>🧠 Her brain <span>Claude, ChatGPT, Gemini and friends — behind Aanvi</span></h3>
-  <p class="muted small">Connect a brain with <b>your own API key</b> and
-  <b>Ask smarter</b> answers through it — still in Aanvi's voice, still
-  knowing you. The key stays on this device, is never shown back, and
-  is only used when you tap Ask smarter. Honest cost: API billing is
-  separate from ChatGPT Plus / Claude Pro / Gemini Advanced — those
-  subscriptions do not include it. Small models cost fractions of a
-  cent per ask; free routes are Gemini/Groq free tiers, OpenRouter
-  free models, or the local helper below. A daily cap stops surprises.</p>
+  <p class="muted small">She learns only what you tell her.</p></div>
+ <div class="card" style="grid-column:1/-1"><h3>🧠 Her brain <span>behind Aanvi</span></h3>
+  <p class="muted small">Use your own API key. subscriptions do not include it. A daily cap stops surprises.</p>
   <div class="row"><label class="switch"><input type="checkbox" id="brainShare" checked><span class="track"></span>
    share what she remembers with the brain</label>
   <label style="margin:0">Daily cap <input id="brainCap" type="number" min="1" max="10000" value="100" style="width:90px;display:inline-block"></label>
@@ -3235,12 +3753,8 @@ $("#body-profile").innerHTML = `
   <div class="out" id="brainOut" style="margin-top:10px"></div>
   <div class="grid" id="brainGrid" style="margin-top:12px"></div></div>
  <div class="card"><h3>📲 Get Aanvi on your phone <span>no terminal, no code</span></h3>
-  <p class="muted small"><b>Already have an Aanvi address?</b> Open it on the phone:
-  Android/Chrome shows <b>Install Aanvi</b> on TODAY (one tap);
-  iPhone is <b>Share → Add to Home Screen</b> (Apple allows no install button).
-  She opens full-screen from her icon — tap, talk, done.</p>
-  <p class="muted small"><b>Starting from zero?</b> One free deploy gives you that
-  address, with HTTPS so install + microphone work properly:</p>
+  <p class="muted small"><b>Have an address?</b> Open it, then install or add to home screen.</p>
+  <p class="muted small"><b>Starting fresh?</b> Deploy once for your address.</p>
   <div class="row"><a href="https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio"
    target="_blank" rel="noopener"><button class="primary" type="button">🚀 Deploy my free Aanvi</button></a>
   <button id="shareAanvi">Share this page</button></div>
@@ -3249,20 +3763,44 @@ $("#body-profile").innerHTML = `
    <li>Wait for your address (…onrender.com), open it on your phone.</li>
    <li>Install as above, create your profile with a strong password.</li>
   </ol>
-  <p class="muted small">Honest limits: Render's free tier <b>sleeps after ~15 idle
-  minutes and can lose local files</b> on restart — perfect to try her, not her
-  forever home. Background checks also sleep with it. For always-on with your
-  data kept, the free Oracle + Tailscale route is in
-  <b>docs/FREE-CLOUD.md</b>; your data file (left) moves everything either way.</p></div>
+  <p class="muted small">Free hosting can sleep and lose files.</p></div>
  <div class="card"><h3>Every device, even offline</h3>
-  <p class="muted small">Install Aanvi like an app: browser menu → <b>Install</b> /
-  <b>Add to Home Screen</b>. She opens full-screen on phone, tablet and computer.
-  Offline, she keeps your words safe and syncs when you return.
-  To reach the same Aanvi from every device while your computer sleeps, see
-  <b>docs/OFFLINE-AND-DEVICES.md</b> and <b>docs/FREE-CLOUD.md</b> in the repo —
-  free options, honest limits, no premium anything.</p></div>
+  <p class="muted small">Install on phone or computer. Offline words sync later.</p></div>
+ <div class="card"><h3>Siri and Google</h3>
+  <p class="muted small">Say one phrase. Aanvi opens on your profile.</p>
+  <label>Talk link</label>
+  <div class="row"><input id="vaTalk" readonly style="flex:1">
+  <button data-copy="vaTalk">Copy</button></div>
+  <label>Ask link</label>
+  <div class="row"><input id="vaAsk" readonly style="flex:1">
+  <button data-copy="vaAsk">Copy</button></div>
+  <label>Brief link</label>
+  <div class="row"><input id="vaBrief" readonly style="flex:1">
+  <button data-copy="vaBrief">Copy</button></div>
+  <p class="muted small"><b>Siri.</b> Add the Talk link in Shortcuts.</p>
+  <p class="muted small"><b>Ask by voice.</b> Add Dictate Text before the Ask link.</p>
+  <p class="muted small"><b>Google.</b> Install Aanvi, then say open Aanvi.</p>
+  <div class="out" id="vaOut"></div></div>
 </div>`;
-/* ---------- first-open onboarding: profile before homepage ---------- */
+/* Siri and Google links for this exact address. */
+(function(){
+  const base = location.origin;
+  const set = (id, value) => { const el = document.getElementById(id);
+    if(el) el.value = value; };
+  set("vaTalk", base + "/?talk=1");
+  set("vaAsk", base + "/?speak=1&ask=");
+  set("vaBrief", base + "/?brief=1");
+  document.querySelectorAll("[data-copy]").forEach(btn => {
+    btn.onclick = async () => {
+      const el = document.getElementById(btn.dataset.copy);
+      try{ await navigator.clipboard.writeText(el.value); }
+      catch(e){ el.select(); document.execCommand("copy"); }
+      const out = document.getElementById("vaOut");
+      if(out) out.textContent = "Copied. Paste it in your shortcut.";
+    };
+  });
+})();
+/* ---------- first open onboarding: profile before homepage ---------- */
 let onboardMode = "register";
 function onboardChoice(){ try{ return localStorage.getItem("aanvi-onboarding"); }
   catch(e){ return null; } }
@@ -3279,7 +3817,7 @@ function showOnboarding(){
 }
 function hideOnboarding(){ const el = $("#onboarding"); if(el) el.hidden = true; }
 function onboardGate(profile){
-  /* Demo previews skip; a logged-in profile always skips; guest skips only
+  /* Demo previews skip; a logged in profile always skips; guest skips only
      after explicitly choosing it. Everyone else creates/logs in first. */
   if(new URLSearchParams(location.search).has("demo")){ hideOnboarding(); return; }
   if(profile){ setOnboardChoice("profile"); hideOnboarding(); return; }
@@ -3294,11 +3832,11 @@ function setOnboardMode(mode){
   $("#oPass").autocomplete = creating ? "new-password" : "current-password";
   $("#onboardTitle").textContent = creating ? "Hi, I'm Aanvi." : "Welcome back.";
   $("#onboardLede").textContent = creating
-    ? "Before we start, make this space yours — your own memory, tasks and day, kept separate from everyone else's. It takes under a minute, and it stays private."
+    ? "Before we start, make this space yours. It stays private."
     : "Log in and your own space is right where you left it.";
   $("#oSubmit").textContent = creating ? "Create my profile" : "Log in";
   $("#oToggle").textContent = creating
-    ? "I already have a profile — log in" : "New here — create my profile";
+    ? "I already have a profile. Log in" : "New here. Create my profile";
 }
 $("#oToggle").onclick = () =>
   setOnboardMode(onboardMode === "register" ? "login" : "register");
@@ -3311,7 +3849,7 @@ async function onboardSubmit(){
   const username = $("#oUser").value.trim();
   const password = $("#oPass").value;
   if(!/^[A-Za-z0-9_.-]{3,32}$/.test(username)){
-    show($("#oOut"), '<span class="err">Pick a username with 3–32 letters, numbers, dots, dashes or underscores.</span>');
+    show($("#oOut"), '<span class="err">Use 3 to 32 letters, numbers, dots or underscores.</span>');
     $("#oUser").focus(); return;
   }
   if(password.length < 8){
@@ -3328,7 +3866,7 @@ async function onboardSubmit(){
     $("#oPass").value = "";
     setOnboardChoice("profile"); hideOnboarding();
     if(creating){
-      /* She knows your name and tone from day one — editable in PROFILE. */
+      /* She knows your name and tone from day one: editable in PROFILE. */
       await api("/api/persona", {action:"set", name:display,
         tone:$("#oTone").value}).catch(() => {});
     }
@@ -3362,8 +3900,8 @@ async function refreshProfile(){
       ? `Welcome back, <b>${esc(r.profile.display_name || r.profile.username)}</b>. This is your private space.`
       : "You're visiting as a guest. Create a profile to keep your own private space.");
     show($("#llmOut"), r.llm.available
-      ? `<span class="tag ok">on</span> Smarter answers are ready${r.llm.model_ready ? "" : " — one small download still needed (see below)"}.`
-      : `<span class="tag warn">off</span> Aanvi still works — answers come from what she remembers.`);
+      ? `<span class="tag ok">on</span> Smarter answers are ready${r.llm.model_ready ? "" : ": one small download still needed (see below)"}.`
+      : `<span class="tag warn">off</span> Aanvi still works: answers come from what she remembers.`);
     return r;
   }catch(e){ fail($("#pOut"), e); }
 }
@@ -3398,7 +3936,7 @@ $("#sExport").onclick = async () => { try{
   a.href = URL.createObjectURL(blob);
   a.download = "aanvi-sync-" + (r.bundle.profile.username || "guest") + ".json";
   a.click(); URL.revokeObjectURL(a.href);
-  show($("#sOut"), `Downloaded — ${r.bundle.memories.length} memories and ${r.bundle.tasks.length} tasks. Open this file on any device to continue there.`);
+  show($("#sOut"), `Downloaded: ${r.bundle.memories.length} memories and ${r.bundle.tasks.length} tasks. Open this file on any device to continue there.`);
 }catch(e){ fail($("#sOut"), e); } };
 $("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; try{
   const bundle = JSON.parse(await f.text());
@@ -3409,7 +3947,7 @@ $("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; 
 }catch(err){ fail($("#sOut"), err); } };
 
 $("#shareAanvi").onclick = async () => {
-  const data = {title:"Aanvi", text:"My personal assistant — tap and talk.",
+  const data = {title:"Aanvi", text:"My personal assistant: tap and talk.",
                 url: location.href};
   try{ if(navigator.share) await navigator.share(data);
        else { await navigator.clipboard.writeText(location.href);
@@ -3437,7 +3975,7 @@ async function refreshBrains(){
        <button data-brain-test="${p.id}">Test</button>
        <button data-brain-disconnect="${p.id}">Disconnect</button></div>`
       : `<label>Your API key <span class="muted">(from <a href="${esc(p.console)}" target="_blank" rel="noopener">their console ↗</a>)</span></label>
-       <input id="brain-key-${p.id}" type="password" autocomplete="off" placeholder="paste key — stays on this device">
+       <input id="brain-key-${p.id}" type="password" autocomplete="off" placeholder="paste key: stays on this device">
        <label>Model</label><input id="brain-model-${p.id}" value="${esc(p.default_model)}">
        <div class="row"><button class="primary" data-brain-connect="${p.id}">Connect ${esc(p.name)}</button></div>`}
      </div>`).join("");
@@ -3489,7 +4027,7 @@ async function refreshPersona(){
     $("#perName").value = p.name || ""; $("#perTone").value = p.tone;
     $("#perLength").value = p.length; $("#perMix").value = p.language_mix || "";
     show($("#personaOut"),
-      (p.name ? "She calls you <b>" + esc(p.name) + "</b>. " : "She doesn't know your name yet — tell her “call me …”. ") +
+      (p.name ? "She calls you <b>" + esc(p.name) + "</b>. " : "She doesn't know your name yet: tell her “call me …”. ") +
       "Tone: <b>" + esc(p.tone) + "</b> · answers: <b>" + esc(p.length) + "</b>" +
       (p.language_mix ? " · mixes in " + esc(p.language_mix) : "") + "<br>" +
       (p.interests.length ? "You often talk about: " + esc(p.interests.join(", ")) + ".<br>" : "") +
@@ -3574,15 +4112,21 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
   const bootParams = new URLSearchParams(location.search);
   if(bootParams.has("talk")){
     select("aanvi");
-    $("#liveState").textContent = "Tap Start talking — browsers need your tap before the microphone, nobody can skip that.";
+    $("#liveState").textContent = "Tap Start talking: browsers need your tap before the microphone, nobody can skip that.";
     $("#liveStart").focus();
   }
   if(bootParams.has("brief")){ select("today"); loadBrief(true); }
   if(bootParams.has("near_invite")) select("near");
+  /* Siri and Google deep links: ?open=study opens one module,
+     ?speak=1&ask=words asks and speaks the answer back. */
+  const openModule = bootParams.get("open");
+  if(openModule && MODULES.some(m => m.id === openModule))
+    select(openModule);
   if(start === "buywise" && buyQ){ $("#bQuery").value = buyQ; buywiseSearch(); }
-  const askParam = bootParams.get("ask");
+  const askParam = bootParams.get("ask") || bootParams.get("say");
   if(askParam){
     select("aanvi"); $("#aCmd").value = askParam;
+    if(bootParams.has("speak")) $("#aSpeak").checked = true;
     const s = await api("/api/state", {}).catch(() => null);
     if(s) renderState(s.state);
     aanviRun(askParam);
@@ -3604,7 +4148,7 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
 
 
 MANIFEST_JSON = """{
-  "name": "Aanvi — your personal assistant",
+  "name": "Aanvi: your personal assistant",
   "short_name": "Aanvi",
   "description": "Your assistant, your memory, and a second pair of eyes on your money. Free and private.",
   "start_url": "/",
@@ -3623,6 +4167,8 @@ MANIFEST_JSON = """{
     {"name": "Talk to Aanvi", "url": "/?talk=1",
      "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
     {"name": "Daily brief", "url": "/?brief=1",
+     "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
+    {"name": "Ask Aanvi", "url": "/?speak=1&ask=what%20can%20you%20do%3F",
      "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]},
     {"name": "Browser", "url": "/#browser",
      "icons": [{"src": "/icon-192.png", "sizes": "192x192"}]}]
@@ -3672,8 +4218,8 @@ self.addEventListener("fetch", e => {
 def icon_png(size=192):
     """Install icon as real PNG bytes, generated (no binary in repo).
 
-    Chrome/Android one-tap install requires 192px and 512px PNGs;
-    generating them keeps the repo text-only and dependency-free.
+    Chrome/Android one tap install requires 192px and 512px PNGs;
+    generating them keeps the repo text only and dependency free.
     """
     import struct
     import zlib

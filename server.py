@@ -47,6 +47,7 @@ no network calls out. JSON API:
     POST /api/study        {"action": "state"|"mode"|"assignment"|
                             "material_text"|"material_plan"|
                             "material_quiz"|"material_paper"|
+                            "material_latest"|"assignment_latest"|
                             "language_progress"|"flashcards"|...}
     POST /api/study/upload?filename=notes.pdf&days=7&minutes=50
                            raw PDF/DOCX/PPTX/TXT/MD/CSV (max 10 MB)
@@ -251,8 +252,10 @@ _DIRECT_HISTORY = {
                              "deck", "session", "meet", "quiz",
                              "sync_reminders", "plan", "material_text",
                              "material_plan", "material_plan_done",
-                             "material_quiz", "material_quiz_score",
-                             "material_paper", "material_delete"}),
+                             "material_quiz", "material_done",
+                             "material_retest", "material_quiz_score",
+                             "material_paper", "material_delete",
+                             "material_latest", "assignment_latest"}),
     "/api/brain": ("profile", {"connect", "disconnect", "select",
                                "settings", "test"}),
     "/api/connectors": ("apps", {"save_app", "connect_key",
@@ -712,6 +715,15 @@ def _handle_api(agent, path, data, ctx=None):
         if action == "watch_state":
             # Polled by both phones; read-only, no history entry.
             return {"watch": agent.near.watch_state()}
+        if action == "cam_signal":
+            # WebRTC setup messages only. Video is peer to peer and
+            # never reaches this server. Ephemeral: not saved.
+            return agent.near.cam_signal(
+                _require(data, "peer", str),
+                _require(data, "kind", str), data.get("payload"))
+        if action == "cam_poll":
+            return agent.near.cam_poll(
+                _require(data, "peer", str), data.get("since") or 0)
         if action == "movie_vote":
             agent.near.vote_movie(int(data["id"])); agent.save()
             return {"near": agent.near.state()}
@@ -1124,6 +1136,34 @@ def handle_study_upload(agent, filename, data, subject="", days=7,
     return result
 
 
+def _record_latest_sources(agent, result):
+    """Put checked web leads in the citation source log, once each."""
+    import study as study_mod
+    import study_latest
+
+    known = {item.get("url") for item in agent.study.get("sources", [])}
+    for source in result.get("latest_web") or []:
+        if source.get("url") in known:
+            continue
+        entry = {
+            "id": agent._id(),
+            "author": "",
+            "year": str(source.get("date") or "")[:4],
+            "title": source.get("title") or "Web source",
+            "source": source.get("site") or "",
+            "url": source.get("url") or "",
+            "date": source.get("date"),
+            "date_label": source.get("date_label"),
+            "checked_on": result.get("checked_on"),
+            "notes": "Latest web source. Open and check it yourself.",
+            "reference": study_latest.citation_line(
+                source, result.get("checked_on")),
+        }
+        entry["check"] = study_mod.source_check(entry)
+        agent.study.setdefault("sources", []).append(entry)
+        known.add(source.get("url"))
+
+
 def _study_api(agent, data, ctx):
     import datetime as _dt
     import study as study_mod
@@ -1157,8 +1197,54 @@ def _study_api(agent, data, ctx):
                  "steps": study_mod.assignment_steps(kind),
                  "done_steps": []}
         study["assignments"].append(entry)
+        latest = None
+        if data.get("latest_sources"):
+            import study_latest
+            materials = study.get("materials") or []
+            latest = study_latest.bring_up_to_date(
+                data.get("topic") or "",
+                material=materials[-1] if materials else None,
+                assignment=entry)
+            entry["latest_web"] = latest
+            _record_latest_sources(agent, latest)
         agent.save()
-        return {"assignment": entry, "study": _public_study(study)}
+        return {"assignment": entry, "latest": latest,
+                "study": _public_study(study)}
+    if action == "assignment_latest":
+        import study_latest
+        assignments = study.get("assignments") or []
+        wanted = data.get("id")
+        entry = next((item for item in assignments
+                      if wanted is None or item.get("id") == int(wanted)),
+                     None)
+        if assignments and wanted is None:
+            entry = assignments[-1]
+        if not entry and not (data.get("topic") or "").strip():
+            raise ValueError("add an assignment or type a topic first")
+        if not entry:
+            entry = {"title": data.get("topic"),
+                     "subject": data.get("subject") or "",
+                     "kind": data.get("kind") or "project",
+                     "steps": study_mod.assignment_steps(
+                         data.get("kind") or "project"),
+                     "done_steps": []}
+        materials = study.get("materials") or []
+        material = None
+        if data.get("material_id"):
+            material = next((item for item in materials
+                             if item.get("id") ==
+                             int(data["material_id"])), None)
+        elif materials:
+            material = materials[-1]
+        latest = study_latest.bring_up_to_date(
+            data.get("topic") or "", material=material,
+            assignment=entry)
+        if entry.get("id"):
+            entry["latest_web"] = latest
+        _record_latest_sources(agent, latest)
+        agent.save()
+        return {"assignment": entry, "latest": latest,
+                "study": _public_study(study)}
     if action == "assignment_step":
         for entry in study["assignments"]:
             if entry["id"] == int(data["id"]):
@@ -1319,8 +1405,30 @@ def _study_api(agent, data, ctx):
             agent.learn, study.get("flashcards", []),
             study.get("attempts", [])),
                 "study": _public_study(study)}
+    if action == "material_latest":
+        import study_latest
+        materials = study.get("materials") or []
+        material = None
+        if data.get("id"):
+            material = next((item for item in materials
+                             if item.get("id") == int(data["id"])), None)
+            if not material:
+                raise ValueError("upload study material first")
+        elif materials:
+            material = materials[-1]
+        latest = study_latest.bring_up_to_date(
+            data.get("topic") or "", material=material)
+        if material:
+            material["latest_web"] = latest
+        _record_latest_sources(agent, latest)
+        agent.save()
+        return {"latest": latest,
+                "material": (_material_summary(material)
+                             if material else None),
+                "study": _public_study(study)}
     if action in ("material_text", "material_plan",
                   "material_plan_done", "material_quiz",
+                  "material_done", "material_retest",
                   "material_quiz_score", "material_paper",
                   "material_delete"):
         import study_materials
@@ -1364,29 +1472,71 @@ def _study_api(agent, data, ctx):
             agent.save()
             return {"material": _material_summary(material),
                     "study": _public_study(study)}
-        if action == "material_quiz":
-            quiz = study_materials.material_quiz(
-                material, int(data.get("count") or 8),
-                seed=int(data.get("seed") or
-                         _dt.date.today().toordinal()))
+        if action in ("material_quiz", "material_done",
+                      "material_retest"):
+            seed = int(data.get("seed") or
+                       _dt.date.today().toordinal())
+            loop = material.setdefault("study_loop", {})
+            if action == "material_done":
+                quiz = study_materials.done_studying_quiz(
+                    material, seed=seed)
+                mode = "done"
+                loop.update({"status": "testing", "mode": mode,
+                             "round": int(loop.get("round") or 0) + 1})
+            elif action == "material_retest":
+                weak_ids = data.get("weak_section_ids") or \
+                    loop.get("weak_section_ids") or []
+                weak = data.get("weak_sections") or \
+                    loop.get("weak_sections") or []
+                if not weak_ids and not weak:
+                    raise ValueError(
+                        "No weak parts saved. Tap I am done studying first.")
+                quiz = study_materials.retest_quiz(
+                    material, weak_section_ids=weak_ids,
+                    weak_sections=weak, seed=seed)
+                mode = "retest"
+                loop.update({"status": "retesting", "mode": mode,
+                             "round": int(loop.get("round") or 0) + 1})
+            else:
+                quiz = study_materials.material_quiz(
+                    material, int(data.get("count") or 8), seed=seed)
+                mode = "quiz"
+                loop.update({"status": "testing", "mode": mode})
             material["last_quiz"] = quiz
+            material["last_quiz_mode"] = mode
             agent.save()
-            return {"quiz": quiz, "material_id": material["id"],
+            return {"quiz": quiz, "mode": mode,
+                    "study_loop": dict(loop),
+                    "material_id": material["id"],
                     "material": _material_summary(material)}
         if action == "material_quiz_score":
             quiz = material.get("last_quiz") or []
             if not quiz:
                 raise ValueError("start a material quiz first")
             result = study_materials.score_attempt(
-                quiz, data.get("answers") or {})
+                quiz, data.get("answers") or {}, material=material)
+            loop = material.setdefault("study_loop", {})
+            loop.update({
+                "status": "strong" if result["strong"] else "restudy",
+                "mode": material.get("last_quiz_mode") or "quiz",
+                "last_percent": result["percent"],
+                "weak_sections": result["weak_sections"],
+                "weak_section_ids": result["weak_section_ids"],
+                "strong_sections": result["strong_sections"],
+                "restudy_plan": result["restudy_plan"],
+            })
             attempt = {"id": agent._id(),
                        "material_id": material["id"],
                        "date": _dt.date.today().isoformat(),
+                       "mode": loop["mode"],
+                       "round": loop.get("round"),
                        **{k: result[k] for k in
-                          ("score", "of", "percent", "weak_sections")}}
+                          ("score", "of", "percent", "weak_sections",
+                           "weak_section_ids", "strong")}}
             study.setdefault("attempts", []).append(attempt)
             agent.save()
             return {"result": result, "attempt": attempt,
+                    "study_loop": dict(loop),
                     "language_progress":
                         study_materials.language_progress(
                             agent.learn, study.get("flashcards", []),

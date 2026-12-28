@@ -21,6 +21,8 @@ class Near:
         self.games = []          # games they created themselves
         self.prompt_answers = [] # daily prompt answers
         self.watch = WatchRoom() # shared watch-together room
+        self.cam_signals = []    # ephemeral WebRTC signalling only
+        self._cam_seq = 0
         self._next_id = 1
 
     def set_consent(self, person, ok):
@@ -183,6 +185,44 @@ class Near:
 
     def watch_state(self):
         return self.watch.public()
+
+    # -- floating partner camera while watching ----------------------
+    # Video itself is peer to peer (WebRTC) and never touches this
+    # server. Only the tiny setup messages pass through here, and
+    # only after each side taps the camera on themselves.
+    _CAM_KINDS = {"ready", "offer", "answer", "ice", "bye"}
+
+    def _prune_cam(self, now):
+        self.cam_signals = [s for s in self.cam_signals
+                            if now - s["at"] < 180][-200:]
+
+    def cam_signal(self, peer, kind, payload=None, now=None):
+        import json as _json
+        import time as _time
+        peer = str(peer or "").strip()
+        kind = str(kind or "").strip().lower()
+        if not peer or len(peer) > 80:
+            raise ValueError("camera needs a peer id")
+        if kind not in self._CAM_KINDS:
+            raise ValueError("unknown camera signal %r" % kind)
+        if payload is not None and len(_json.dumps(payload)) > 30000:
+            raise ValueError("camera signal too large")
+        now = _time.time() if now is None else float(now)
+        self._prune_cam(now)
+        self._cam_seq += 1
+        entry = {"seq": self._cam_seq, "from": peer, "kind": kind,
+                 "payload": payload, "at": now}
+        self.cam_signals.append(entry)
+        return {"seq": self._cam_seq}
+
+    def cam_poll(self, peer, since=0, now=None):
+        import time as _time
+        peer = str(peer or "").strip()
+        now = _time.time() if now is None else float(now)
+        self._prune_cam(now)
+        fresh = [dict(s) for s in self.cam_signals
+                 if s["seq"] > int(since or 0) and s["from"] != peer]
+        return {"signals": fresh, "seq": self._cam_seq}
 
     def state(self):
         return {"consent": dict(self.consent),
