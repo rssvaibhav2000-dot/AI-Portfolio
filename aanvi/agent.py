@@ -23,6 +23,7 @@ import re
 from glance.store import MemoryStore
 
 from .features import Near, worldlens
+from . import persona as persona_mod
 
 LANG = {
     "telugu": ["meeru", "ela", "unnaru", "dhanyavadalu"],
@@ -120,6 +121,7 @@ class Aanvi:
         self.ledger = []         # dicts: id, action, amount, status
         self.glossary = {}       # user's own WORLDLENS words
         self.near = Near()
+        self.persona = persona_mod.default_profile()
         self._next_id = 1
         self._load()
 
@@ -143,6 +145,12 @@ class Aanvi:
                        if isinstance(e, dict) and e.get("action")]
         self.glossary = {str(k): str(v) for k, v in
                          (state.get("glossary") or {}).items()}
+        saved_persona = state.get("persona")
+        if isinstance(saved_persona, dict):
+            merged = persona_mod.default_profile()
+            merged.update({k: v for k, v in saved_persona.items()
+                           if k in merged})
+            self.persona = merged
         near = state.get("near") or {}
         self.near.consent = {str(k): bool(v) for k, v in
                              (near.get("consent") or {}).items()}
@@ -163,6 +171,7 @@ class Aanvi:
             "ledger": self.ledger, "glossary": self.glossary,
             "near": {"consent": self.near.consent,
                      "items": self.near.items},
+            "persona": self.persona,
         }
         tmp = self.state_path + ".tmp"
         with open(tmp, "w", encoding="utf-8") as handle:
@@ -305,6 +314,13 @@ class Aanvi:
         iso = on.isoformat()
         open_tasks = self.open_tasks()
         return {
+            "greeting": persona_mod.greeting(self.persona, {
+                "overdue": [t for t in open_tasks
+                            if t["due"] and t["due"] < iso],
+                "due_today": [t for t in open_tasks if t["due"] == iso],
+                "pinned_memories":
+                    self.memory.list_memories(pinned_only=True)}),
+            "persona": persona_mod.public_profile(self.persona),
             "date": iso,
             "overdue": [dict(t) for t in open_tasks
                         if t["due"] and t["due"] < iso],
@@ -338,9 +354,39 @@ class Aanvi:
 
     # -- command router --------------------------------------------------------
     def command(self, text):
+        """Learn from every message, answer warmly, then route."""
         if not isinstance(text, str):
             raise TypeError("command text must be a string")
-        stripped = text.strip()
+        learned = persona_mod.learn(self.persona, text)
+        emotion = persona_mod.detect_emotion(text)
+        chat = persona_mod.chat_reply(self.persona, text)
+        if chat is not None:
+            result = {"reply": persona_mod.warm_wrap(
+                          self.persona, chat, emotion),
+                      "chat": True}
+        else:
+            result = self._route(text)
+            if isinstance(result, dict) and result.get("reply"):
+                result = dict(result)
+                result["reply"] = persona_mod.warm_wrap(
+                    self.persona, result["reply"], emotion)
+        if isinstance(result, dict):
+            result = dict(result)
+            result["emotion"] = emotion
+            result["voice"] = persona_mod.voice_for(emotion)
+            if learned:
+                result["learned"] = learned
+                if result.get("reply"):
+                    result["reply"] += (" (Noted — I'll remember: "
+                                        + "; ".join(learned) + ".)")
+        self.save()
+        return result
+
+    def _route(self, text):
+        if not isinstance(text, str):
+            raise TypeError("command text must be a string")
+        stripped = re.sub(r"^(hi|hello|hey)[,!. ]+",
+                          "", text.strip(), flags=re.I)
         low = stripped.lower()
         if low.startswith("remember "):
             return self.memory.capture(stripped[len("remember "):])
@@ -407,7 +453,43 @@ class Aanvi:
         if low.startswith("translate "):
             return {"glossary": worldlens(stripped[len("translate "):],
                                           self.glossary)}
-        return {"language": self.detect_language(stripped), "reply": _HELP}
+        return {"language": self.detect_language(stripped),
+                "reply": self._unknown_reply(stripped)}
+
+    def _unknown_reply(self, text):
+        """Never a cold menu: acknowledge, recall, offer one next step."""
+        name = self.persona.get("name") or ""
+        memories = self.memory.recall(text, limit=2) if text else []
+        if memories:
+            return ("That makes me think of this: "
+                    + memories[0]["text"]
+                    + ". Want me to remember more about it, or shall "
+                      "we make it a task?")
+        hello = f"{name}, " if name else ""
+        if self.persona.get("length") == "short":
+            return hello + "I'm listening. Say remember, remind me, or today."
+        return (hello + "I'm listening. Tell me a little more — or "
+                "say remember …, remind me to … tomorrow, or today, "
+                "and I'll take it from there.")
+
+    def set_persona(self, **changes):
+        """User edits what Aanvi learned; validated, then saved."""
+        for key, allowed in (("tone", persona_mod.TONES),
+                             ("length", persona_mod.LENGTHS)):
+            if key in changes and changes[key] is not None:
+                if changes[key] not in allowed:
+                    raise ValueError(f"{key} must be one of {allowed}")
+                self.persona[key] = changes[key]
+        for key in ("name", "language_mix"):
+            if key in changes and changes[key] is not None:
+                self.persona[key] = str(changes[key]).strip()[:40]
+        if changes.get("forget"):
+            keep = {k: self.persona.get(k)
+                    for k in ("interactions", "first_seen")}
+            self.persona = persona_mod.default_profile()
+            self.persona.update(keep)
+        self.save()
+        return persona_mod.public_profile(self.persona)
 
     def _request_command(self, rest):
         """Parse 'request pay rent 500' / 'request send email'."""

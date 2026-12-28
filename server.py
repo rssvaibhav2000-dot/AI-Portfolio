@@ -21,6 +21,8 @@ no network calls out. JSON API:
     POST /api/demo         {}                          -> seed sample data
     POST /api/auth         {"action": "register"|"login"|"logout"|"me"|"update"}
     POST /api/llm          {"action": "status"|"ask", "text": "..."}
+    POST /api/persona      {"action": "get"|"set", ...}  learned profile
+    GET  /manifest.webmanifest, /sw.js, /icon.svg, /health  (PWA)
     POST /api/sync         {"action": "export"|"import", "bundle": {...}}
     POST /api/today        {}  -> overdue/due/approvals/pinned at a glance
     POST /api/search       {"query": "..."}  -> everything that matches
@@ -45,7 +47,8 @@ from fintrace.engine import FinTrace
 from fintrace.pdf import from_upload
 from integrations import (LocalLLM, ProfileStore, export_bundle,
                           import_bundle)
-from ui import INDEX_HTML
+from aanvi import persona as persona_mod
+from ui import INDEX_HTML, MANIFEST_JSON, SERVICE_WORKER_JS, ICON_SVG
 
 MAX_BODY_BYTES = 65536
 MAX_SYNC_BYTES = 524288  # sync bundles carry memories
@@ -59,6 +62,7 @@ def _state(agent):
         "lists": agent.lists_view(),
         "ledger": [dict(entry) for entry in agent.ledger],
         "glossary": dict(agent.glossary),
+        "persona": persona_mod.public_profile(agent.persona),
         "today": agent.today(),
     }
 
@@ -100,6 +104,19 @@ def handle_api(agent, path, data, ctx=None):
     if path == "/api/aanvi":
         return {"result": agent.command(_require(data, "text", str)),
                 "state": _state(agent)}
+    if path == "/api/persona":
+        action = _require(data, "action", str)
+        if action == "get":
+            return {"persona": persona_mod.public_profile(agent.persona),
+                    "greeting": persona_mod.greeting(
+                        agent.persona, agent.today())}
+        if action == "set":
+            return {"persona": agent.set_persona(
+                name=data.get("name"), tone=data.get("tone"),
+                length=data.get("length"),
+                language_mix=data.get("language_mix"),
+                forget=bool(data.get("forget")))}
+        raise ValueError(f"unknown persona action {action!r}")
     if path == "/api/state":
         return {"state": _state(agent)}
     if path == "/api/demo":
@@ -256,16 +273,35 @@ def handle_api(agent, path, data, ctx=None):
             text = _require(data, "text", str)
             memories = agent.memory.recall(text, limit=5)
             context = "\n".join("- " + m["text"] for m in memories)
+            learned = persona_mod.learn(agent.persona, text)
+            agent.save()
+            emotion = persona_mod.detect_emotion(text)
+            system = persona_mod.persona_prompt(agent.persona, context)
             try:
-                return {**llm.chat(text, context), "available": True,
+                result = llm.chat(text, context, system=system)
+                result["reply"] = persona_mod.warm_wrap(
+                    agent.persona, result["reply"], emotion)
+                return {**result, "available": True,
+                        "emotion": emotion,
+                        "voice": persona_mod.voice_for(emotion),
+                        "learned": learned,
                         "memories_used": len(memories)}
             except RuntimeError as exc:
-                fallback = ("From your memory:\n" + context) if context else (
-                    "No local LLM is running and nothing in memory matches. "
-                    "Start Ollama for free local answers, or use commands "
-                    "like remember / recall / add task.")
+                chat = persona_mod.chat_reply(agent.persona, text)
+                if chat:
+                    fallback = persona_mod.warm_wrap(
+                        agent.persona, chat, emotion)
+                elif context:
+                    fallback = ("From what I remember about you:\n"
+                                + context)
+                else:
+                    fallback = persona_mod.greeting(
+                        agent.persona, agent.today())
                 return {"available": False, "reply": fallback,
                         "source": "memory-fallback", "detail": str(exc),
+                        "emotion": emotion,
+                        "voice": persona_mod.voice_for(emotion),
+                        "learned": learned,
                         "memories_used": len(memories)}
         raise ValueError(f"unknown llm action {action!r}")
     if path == "/api/sync":
@@ -364,6 +400,16 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
             path = self.path.split("?", 1)[0]
             if path == "/":
                 self._send(200, _INDEX, "text/html; charset=utf-8")
+            elif path == "/manifest.webmanifest":
+                self._send(200, MANIFEST_JSON.encode(),
+                           "application/manifest+json")
+            elif path == "/sw.js":
+                self._send(200, SERVICE_WORKER_JS.encode(),
+                           "text/javascript; charset=utf-8")
+            elif path == "/icon.svg":
+                self._send(200, ICON_SVG.encode(), "image/svg+xml")
+            elif path == "/health":
+                self._send_json(200, {"ok": True, "app": "aanvi"})
             else:
                 self._send_json(404, {"error": "not found"})
 
@@ -441,8 +487,18 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
 if __name__ == "__main__":
     data_dir = os.environ.get("AANVI_DATA_DIR", "data")
     os.makedirs(data_dir, exist_ok=True)
-    server = make_server(data_dir=data_dir)
-    print("AI Portfolio UI on http://127.0.0.1:8765 (Ctrl-C to stop)")
+    # Local by default. Set AANVI_HOST=0.0.0.0 only on a network you
+    # trust (home Wi-Fi / Tailscale) or behind a cloud host's HTTPS;
+    # then always use a profile password. PORT is honoured for
+    # free-cloud hosts that assign one.
+    host = os.environ.get("AANVI_HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT",
+                              os.environ.get("AANVI_PORT", "8765")))
+    server = make_server(host=host, port=port, data_dir=data_dir)
+    print(f"AI Portfolio UI on http://{host}:{port} (Ctrl-C to stop)")
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        print("Reachable beyond this device: use a profile password "
+              "and a trusted network / HTTPS only.")
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -19,6 +19,19 @@ your OK, pinned memories, quick add and search-everything — with a
 toggle for each module: **AANVI, GLANCE, NEAR, FINTRACE, WORLDLENS,
 BUYWISE, OVERLAY, PROFILE**. Every panel is wired to the real local
 code below. Click **Try with sample data** to see it populated.
+She is personal from day one, not generic: say `call me …`,
+`keep answers short`, `be playful`, `mix in Telugu` and she learns
+your name, tone, answer length, language mix and interests, greets
+you by name, and answers warmly when you are tired, sad or stressed
+(emotion also shapes her speaking voice: pace, pitch and pauses,
+with a voice picker in PROFILE). PROFILE → **How Aanvi knows you**
+shows everything learned — change it or erase it anytime; it travels
+inside your data file. Install her like an app on every device
+(PWA), offline words queue and sync when you return — see
+[docs/OFFLINE-AND-DEVICES.md](docs/OFFLINE-AND-DEVICES.md), and
+[docs/FREE-CLOUD.md](docs/FREE-CLOUD.md) for the free always-on
+route (Oracle Always Free + Tailscale) with honest limits of
+sleeping free tiers. No premium anything, ever.
 Accessibility is built in, not bolted on: keyboard section navigation
 (arrow keys, `/` for search), screen-reader live regions and labels,
 visible focus, 44px touch targets, reduced-motion support, and
@@ -35,7 +48,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 106 tests
+python3 -m unittest discover -s tests -v   # 122 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`
@@ -97,6 +110,10 @@ Closing the app no longer wipes your day — guests included.
 | FINTRACE PDF/CSV upload, anomalies/duplicates/Benford/entities/evidence | real, local; text-layer PDFs only, no OCR |
 | AANVI router/tasks/lists/approval ledger/negotiation flags/language | real, local, rule-based |
 | NEAR consent sharing, BUYWISE ranking, WORLDLENS glossary, OVERLAY cards | real local features, small scope |
+| Personal warm learning (name/tone/length/interests, greeting, chat) | real, local, transparent + erasable |
+| Emotional voice | real, browser voices + feeling-based pace/pitch/pauses |
+| Offline PWA + queued sync, multi-device guides | real; installable, shell cached, API never cached |
+| Free cloud always-on | documented + Docker; Oracle/Tailscale route, Render demo wipes data on sleep |
 | Voice in/out | real, browser-native; recognition may use the browser vendor's service |
 | Local LLM | optional connector to your own Ollama/LM Studio; no model bundled |
 | Login/profile + sync | real, local profiles; sync is a file you move, no cloud |

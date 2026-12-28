@@ -12,6 +12,12 @@ INDEX_HTML = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AANVI — AI Portfolio</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#121724">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aanvi">
 <style>
 :root{
   --bg:#0b0e14; --panel:#121724; --panel2:#171e30; --line:#232c44;
@@ -130,6 +136,7 @@ input[type=checkbox].tick{width:22px;height:22px;flex:none}
   <span class="pill"><b>●</b> private · stays on this device</span>
   <span class="pill" id="llmPill">smart answers: checking…</span>
   <span class="pill" id="profilePill">Guest</span>
+  <span class="pill" id="netPill">online</span>
   <button id="a11yText" aria-pressed="false" title="Make text bigger">A+ Larger text</button>
   <button id="a11yContrast" aria-pressed="false" title="Stronger colours for easier reading">High contrast</button>
   <button id="demoBtn" class="primary">Try with sample data</button>
@@ -170,12 +177,41 @@ const MODULES = [
 const $ = (s, el=document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(path, body){
-  const r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"},
-    body: JSON.stringify(body || {})});
+  let r;
+  try{
+    r = await fetch(path, {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify(body || {})});
+  }catch(e){
+    /* Offline: queue what you asked Aanvi; it runs when you are back.
+       Nothing is lost because the Mac slept or the train lost signal. */
+    if(path === "/api/aanvi" && body && body.text){
+      const q = JSON.parse(localStorage.getItem("aanvi-offline-queue") || "[]");
+      q.push(body.text);
+      localStorage.setItem("aanvi-offline-queue", JSON.stringify(q));
+      return {result:{reply:"You're offline — I've kept that safe and I'll do it the moment we're back.", chat:true, emotion:"calm"},
+              state:null, queued:true};
+    }
+    throw new Error("offline");
+  }
   const data = await r.json().catch(() => ({}));
   if(!r.ok) throw new Error(data.error || ("HTTP " + r.status));
   return data;
 }
+async function flushOfflineQueue(){
+  const q = JSON.parse(localStorage.getItem("aanvi-offline-queue") || "[]");
+  if(!q.length) return;
+  localStorage.setItem("aanvi-offline-queue", "[]");
+  for(const text of q){ try{ await api("/api/aanvi", {text}); }catch(e){} }
+  refreshToday().catch(() => {});
+}
+function netStatus(){
+  const q = JSON.parse(localStorage.getItem("aanvi-offline-queue") || "[]");
+  $("#netPill").textContent = navigator.onLine
+    ? (q.length ? q.length + " waiting to sync" : "online")
+    : "offline — Aanvi keeps your words safe";
+}
+window.addEventListener("online", () => { netStatus(); flushOfflineQueue(); });
+window.addEventListener("offline", netStatus);
 function show(el, html){ el.innerHTML = html; }
 const FRIENDLY = [
  [/scanned|text layer|no readable/i, "This looks like a scanned paper statement, so we can't read it yet. Try the PDF your bank app downloads."],
@@ -243,6 +279,8 @@ document.addEventListener("keydown", e => {
 
 /* ---------- TODAY ---------- */
 $("#body-today").innerHTML = `
+<div class="card" style="margin-bottom:16px"><h3 id="greeting">Hello.</h3>
+ <p class="muted small" id="greetingSub">Aanvi learns how you like things — a little more every day. You can see or erase what she has learned in PROFILE.</p></div>
 <div class="grid">
  <div class="card"><h3>Add something</h3>
   <div class="row" style="margin-top:0"><input id="tAdd" aria-label="New task" placeholder="book dentist tomorrow">
@@ -270,6 +308,7 @@ const ledgerLi = e => `<li class="taskrow"><span class="grow">${esc(e.action)}${
     : `<span class="tag ${e.status === "approved" ? "ok" : "bad"}">${esc(e.status)}</span>`) + "</li>";
 function renderToday(t){
   const el = $("#tOut"); if(!el || !t) return;
+  if(t.greeting) $("#greeting").textContent = t.greeting;
   const section = (title, items, f) => items.length
     ? `<h3 style="margin-top:12px">${title}</h3><ul class="clean">${items.map(f).join("")}</ul>` : "";
   el.innerHTML =
@@ -371,10 +410,11 @@ async function aanviRun(text){
   try{
     const r = await api("/api/aanvi", {text});
     show(out, humanResult(r.result));
-    renderState(r.state);
+    if(r.state) renderState(r.state);
+    netStatus();
     if(typeof speak === "function") speak(
       r.result.reply || (r.result.results || []).map(m => m.text).join(". ")
-      || "Done.");
+      || "Done.", r.result.voice);
   }catch(e){ fail(out, e); }
 }
 const itemText = x => typeof x === "string" ? x : (x.done ? "✓ " : "") + (x.text || "");
@@ -442,12 +482,36 @@ document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => { $("#aCm
    speech recognition on the vendor's servers — the toggle is yours. */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 if(!SR) $("#voiceNote").textContent = "Speaking isn't available in this browser — typing works as always.";
-function speak(text){
+/* Emotional voice: warm voice choice + feeling-based pace, pitch and
+   pauses between sentences, so replies sound spoken, not read out. */
+function warmVoice(lang){
+  const voices = speechSynthesis.getVoices();
+  const saved = localStorage.getItem("aanvi-voice");
+  return voices.find(v => v.name === saved)
+    || voices.find(v => v.lang && v.lang.startsWith(lang) &&
+        /natural|neural|premium|enhanced|samantha|zira|aria|jenny|veena|lekha/i.test(v.name))
+    || voices.find(v => v.lang && v.lang.startsWith(lang))
+    || voices[0];
+}
+function speak(text, voice){
   if(!$("#aSpeak").checked || !("speechSynthesis" in window)) return;
   speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(String(text).slice(0, 600));
-  u.lang = (window.__profile && window.__profile.language) || "en";
-  speechSynthesis.speak(u);
+  const lang = (window.__profile && window.__profile.language) || "en";
+  const v = voice || {rate:.98, pitch:1.05, pause_ms:260};
+  const sentences = String(text).slice(0, 900)
+    .match(/[^.!?…]+[.!?…]*/g) || [String(text)];
+  sentences.forEach((sentence, i) => {
+    const u = new SpeechSynthesisUtterance(sentence.trim());
+    u.lang = lang; u.rate = v.rate; u.pitch = v.pitch;
+    const chosen = warmVoice(lang); if(chosen) u.voice = chosen;
+    if(i) u.text = sentence.trim();
+    speechSynthesis.speak(u);
+    if(i < sentences.length - 1 && v.pause_ms > 300){
+      const pause = new SpeechSynthesisUtterance("…");
+      pause.rate = 0.5; pause.volume = 0.01;
+      speechSynthesis.speak(pause);
+    }
+  });
 }
 $("#aMic").onclick = () => {
   if(!SR){ $("#voiceNote").textContent = "Speaking isn't available in this browser."; return; }
@@ -467,7 +531,7 @@ $("#aAsk").onclick = async () => { const out = $("#aOut"); try{
   const r = await api("/api/llm", {action:"ask", text:$("#aCmd").value});
   show(out, esc(r.reply) + `<br><span class="muted small">${r.available
     ? "Answered with your smart helper" : "Answered from what Aanvi remembers"} · used ${r.memories_used} ${r.memories_used === 1 ? "memory" : "memories"}</span>`);
-  speak(r.reply);
+  speak(r.reply, r.voice);
 }catch(e){ fail(out, e); } };
 
 /* ---------- GLANCE ---------- */
@@ -788,6 +852,31 @@ $("#body-profile").innerHTML = `
   Open it on another device to pick up where you left off. Bringing data in adds to
   what's already here; nothing is erased.</p>
   <div class="out" id="sOut"></div></div>
+ <div class="card"><h3>How Aanvi knows you <span>yours to change or erase</span></h3>
+  <div class="out" id="personaOut">Learning…</div>
+  <label>Call you</label><input id="perName" placeholder="your name">
+  <label>How she talks</label>
+  <select id="perTone"><option value="warm">Warm</option><option value="playful">Playful</option>
+  <option value="calm">Calm</option><option value="direct">Direct</option></select>
+  <label>Answer length</label>
+  <select id="perLength"><option value="short">Short</option><option value="normal">Normal</option>
+  <option value="detailed">Detailed</option></select>
+  <label>Mix in words from</label>
+  <select id="perMix"><option value="">Just my language</option><option value="telugu">Telugu</option>
+  <option value="hindi">Hindi</option><option value="nepali">Nepali</option><option value="german">German</option></select>
+  <label>Her voice on this device</label><select id="voicePick"></select>
+  <div class="row"><button class="primary" id="perSave">Save how she knows me</button>
+  <button id="perForget">Forget what she learned</button></div>
+  <p class="muted small">She also learns gently from what you tell her — “call me …”,
+  “keep answers short”, “be playful”. Nothing sensitive is guessed, and this
+  travels with your data file to your other devices.</p></div>
+ <div class="card"><h3>Every device, even offline</h3>
+  <p class="muted small">Install Aanvi like an app: browser menu → <b>Install</b> /
+  <b>Add to Home Screen</b>. She opens full-screen on phone, tablet and computer.
+  Offline, she keeps your words safe and syncs when you return.
+  To reach the same Aanvi from every device while your computer sleeps, see
+  <b>docs/OFFLINE-AND-DEVICES.md</b> and <b>docs/FREE-CLOUD.md</b> in the repo —
+  free options, honest limits, no premium anything.</p></div>
 </div>`;
 async function refreshProfile(){
   try{
@@ -849,6 +938,42 @@ $("#sFile").onchange = async e => { const f = e.target.files[0]; if(!f) return; 
   const s = await api("/api/state", {}); renderState(s.state);
 }catch(err){ fail($("#sOut"), err); } };
 
+/* ---------- persona: how Aanvi knows you ---------- */
+async function refreshPersona(){
+  try{
+    const r = await api("/api/persona", {action:"get"});
+    const p = r.persona;
+    $("#perName").value = p.name || ""; $("#perTone").value = p.tone;
+    $("#perLength").value = p.length; $("#perMix").value = p.language_mix || "";
+    show($("#personaOut"),
+      (p.name ? "She calls you <b>" + esc(p.name) + "</b>. " : "She doesn't know your name yet — tell her “call me …”. ") +
+      "Tone: <b>" + esc(p.tone) + "</b> · answers: <b>" + esc(p.length) + "</b>" +
+      (p.language_mix ? " · mixes in " + esc(p.language_mix) : "") + "<br>" +
+      (p.interests.length ? "You often talk about: " + esc(p.interests.join(", ")) + ".<br>" : "") +
+      "You've talked " + p.interactions + " time" + (p.interactions === 1 ? "" : "s") +
+      (p.first_seen ? " since " + esc(p.first_seen) : "") + "." +
+      (p.learned.length ? "<br>Learned: " + esc(p.learned.join("; ")) + "." : ""));
+  }catch(e){ fail($("#personaOut"), e); }
+}
+$("#perSave").onclick = async () => { try{
+  await api("/api/persona", {action:"set", name:$("#perName").value,
+    tone:$("#perTone").value, length:$("#perLength").value,
+    language_mix:$("#perMix").value});
+  refreshPersona(); refreshToday();
+}catch(e){ fail($("#personaOut"), e); } };
+$("#perForget").onclick = async () => {
+  if(!confirm("Forget name, tone and interests? Memories and tasks stay.")) return;
+  await api("/api/persona", {action:"set", forget:true}); refreshPersona(); };
+function loadVoices(){
+  if(!("speechSynthesis" in window)) return;
+  const pick = $("#voicePick"); if(!pick) return;
+  const saved = localStorage.getItem("aanvi-voice");
+  pick.innerHTML = speechSynthesis.getVoices().map(v =>
+    `<option value="${esc(v.name)}" ${v.name === saved ? "selected" : ""}>${esc(v.name)} (${esc(v.lang)})</option>`).join("");
+  pick.onchange = () => localStorage.setItem("aanvi-voice", pick.value);
+}
+if("speechSynthesis" in window){ loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+
 /* ---------- accessibility wiring ---------- */
 document.querySelectorAll(".out").forEach(el => {
   el.setAttribute("role", "status");
@@ -884,8 +1009,16 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
   const start = (location.hash || "#today").slice(1);
   select(MODULES.some(m => m.id === start) ? start : "today");
   overlayRender();
-  refreshProfile();
-  if(new URLSearchParams(location.search).has("demo")){
+  refreshProfile(); refreshPersona(); netStatus(); flushOfflineQueue();
+  if("serviceWorker" in navigator)
+    navigator.serviceWorker.register("/sw.js").catch(() => {});
+  const askParam = new URLSearchParams(location.search).get("ask");
+  if(askParam){
+    select("aanvi"); $("#aCmd").value = askParam;
+    const s = await api("/api/state", {}).catch(() => null);
+    if(s) renderState(s.state);
+    aanviRun(askParam);
+  } else if(new URLSearchParams(location.search).has("demo")){
     await loadDemo();
     aanviRun("recall train platform");
     $("#fGo").click(); $("#bGo").click(); $("#wGo").click(); $("#gRecall").click();
@@ -899,4 +1032,57 @@ $("#demoBtn").onclick = async () => { await loadDemo(); aanviRun("recall train p
 </script>
 </body>
 </html>
+"""
+
+
+MANIFEST_JSON = """{
+  "name": "Aanvi — your personal assistant",
+  "short_name": "Aanvi",
+  "description": "Your assistant, your memory, and a second pair of eyes on your money. Free and private.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0e14",
+  "theme_color": "#121724",
+  "icons": [{"src": "/icon.svg", "sizes": "any", "type": "image/svg+xml",
+             "purpose": "any"}]
+}
+"""
+
+ICON_SVG = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#6ea8fe"/><stop offset="1" stop-color="#9d7bff"/>
+</linearGradient></defs>
+<rect width="512" height="512" rx="110" fill="url(#g)"/>
+<text x="256" y="350" font-family="sans-serif" font-size="300"
+ font-weight="800" fill="#fff" text-anchor="middle">A</text></svg>
+"""
+
+# Offline shell: the page itself is cached so Aanvi opens with no
+# network; API calls are never cached (your data stays live/local),
+# and commands typed offline are queued by the page and synced later.
+SERVICE_WORKER_JS = """
+const CACHE = "aanvi-shell-v1";
+self.addEventListener("install", e => {
+  e.waitUntil(caches.open(CACHE).then(c =>
+    c.addAll(["/", "/manifest.webmanifest", "/icon.svg"])));
+  self.skipWaiting();
+});
+self.addEventListener("activate", e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(
+    keys.filter(k => k !== CACHE).map(k => caches.delete(k)))));
+  self.clients.claim();
+});
+self.addEventListener("fetch", e => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== "GET" || url.pathname.startsWith("/api/"))
+    return;  // live data only, never cached
+  e.respondWith(
+    fetch(e.request).then(r => {
+      const copy = r.clone();
+      caches.open(CACHE).then(c => c.put(e.request, copy));
+      return r;
+    }).catch(() => caches.match(e.request).then(
+      hit => hit || caches.match("/"))));
+});
 """

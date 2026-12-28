@@ -89,15 +89,24 @@ class LocalLLM:
                     m and m.split(":")[0] == self.model.split(":")[0]
                     for m in models)}
 
-    def chat(self, prompt, context=""):
-        """Ask the local model; raises RuntimeError if it is not running."""
+    def chat(self, prompt, context="", system=None):
+        """Ask the local model; raises RuntimeError if it is not running.
+
+        ``system`` carries the personal persona prompt (name, tone,
+        learned preferences, memories) so answers sound like *their*
+        Aanvi, not a generic assistant.
+        """
         if not isinstance(prompt, str) or not prompt.strip():
             raise ValueError("prompt must be a non-empty string")
-        system = ("You are AANVI, a concise local assistant. Answer using "
-                  "the user's memories when relevant. Never claim you "
-                  "sent, paid, booked or deleted anything.")
-        user = (f"Memories:\n{context}\n\nQuestion: {prompt}"
-                if context else prompt)
+        explicit_system = system
+        system = system or (
+            "You are Aanvi, a warm personal assistant. Answer using "
+            "the user's memories when relevant, like a person who "
+            "knows them. Never claim you sent, paid, booked or "
+            "deleted anything.")
+        user = prompt if explicit_system else (
+            f"Memories:\n{context}\n\nQuestion: {prompt}"
+            if context else prompt)
         try:
             if self.kind == "ollama":
                 data = self._request("/api/chat", {
@@ -263,6 +272,7 @@ def export_bundle(agent, profile=None):
         "lists": agent.lists_view(),
         "ledger": [dict(e) for e in agent.ledger],
         "glossary": dict(agent.glossary),
+        "persona": dict(getattr(agent, "persona", {}) or {}),
         "near": {"consent": dict(agent.near.consent),
                  "items": agent.near.timeline()},
     }
@@ -323,6 +333,21 @@ def import_bundle(agent, bundle):
                 "amount": entry.get("amount") or 0,
                 "status": entry.get("status") or "approval_required"})
             known_ledger.add((entry.get("action"), entry.get("amount")))
+    saved_persona = bundle.get("persona")
+    if isinstance(saved_persona, dict) and hasattr(agent, "persona"):
+        # Learned profile travels with the user; local explicit
+        # choices already made on this device are not overwritten
+        # by empty values from the bundle.
+        for key, value in saved_persona.items():
+            if value not in (None, "", {}, []):
+                if key == "interests" and isinstance(value, dict):
+                    merged = dict(agent.persona.get("interests") or {})
+                    for topic, count in value.items():
+                        merged[topic] = max(int(merged.get(topic, 0)),
+                                            int(count or 0))
+                    agent.persona["interests"] = merged
+                elif key in agent.persona:
+                    agent.persona[key] = value
     for word, meaning in (bundle.get("glossary") or {}).items():
         agent.glossary.setdefault(str(word).lower(), str(meaning))
     near = bundle.get("near") or {}
