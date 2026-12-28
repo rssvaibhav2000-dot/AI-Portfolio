@@ -172,8 +172,8 @@ class TestServerAuthAndSync(unittest.TestCase):
     def test_index_has_profile_voice_and_llm(self):
         with urllib.request.urlopen(self.base + "/", timeout=5) as response:
             body = response.read().decode()
-        for marker in ("PROFILE", "Ask local LLM", "SpeechRecognition",
-                       "speechSynthesis", "Export sync file",
+        for marker in ("PROFILE", "Ask smarter", "SpeechRecognition",
+                       "speechSynthesis", "Download my data",
                        "Create profile"):
             self.assertIn(marker, body)
 

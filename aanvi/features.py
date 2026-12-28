@@ -14,6 +14,7 @@ class Near:
     def __init__(self):
         self.items = []
         self.consent = {}
+        self._next_id = 1
 
     def set_consent(self, person, ok):
         if not isinstance(person, str) or not person.strip():
@@ -27,12 +28,21 @@ class Near:
             raise ValueError("text must be a non-empty string")
         if not self.consent.get(person):
             return {"shared": False, "reason": "consent_required"}
-        self.items.append({"person": person, "kind": str(kind),
-                           "text": text})
-        return {"shared": True}
+        item = {"id": self._next_id, "person": person,
+                "kind": str(kind), "text": text}
+        self._next_id += 1
+        self.items.append(item)
+        return {"shared": True, "item": dict(item)}
 
     def timeline(self):
         return [dict(item) for item in self.items]
+
+    def delete(self, item_id):
+        for item in self.items:
+            if item.get("id") == item_id:
+                self.items.remove(item)
+                return {"deleted": item["text"]}
+        raise ValueError(f"no shared item with id {item_id}")
 
 
 GLOSSARY = {
@@ -46,15 +56,20 @@ GLOSSARY = {
 }
 
 
-def worldlens(text):
-    """Glossary lookup for known words in text; unknown words are skipped."""
+def worldlens(text, extra=None):
+    """Glossary lookup; your own words (extra) win over the built-ins.
+
+    Unknown words are skipped, never guessed.
+    """
     if not isinstance(text, str):
         raise TypeError("text must be a string")
+    glossary = {**GLOSSARY,
+                **{str(k).lower(): str(v) for k, v in (extra or {}).items()}}
     found = {}
     for raw in text.lower().split():
         word = raw.strip(".,!?;:\"'()[]")
-        if word in GLOSSARY:
-            found[word] = GLOSSARY[word]
+        if word in glossary:
+            found[word] = glossary[word]
     return found
 
 
@@ -77,16 +92,26 @@ def buywise(offers):
                     or not math.isfinite(value) or value < 0):
                 raise ValueError(
                     f"offer {index} {label} must be a non-negative number")
+        quantity = offer.get("quantity", 1)
+        if (isinstance(quantity, bool)
+                or not isinstance(quantity, (int, float))
+                or not math.isfinite(quantity) or quantity <= 0):
+            raise ValueError(f"offer {index} quantity must be positive")
         rating = offer.get("rating")
         if rating is not None and (isinstance(rating, bool)
                                    or not isinstance(rating, (int, float))
                                    or not math.isfinite(rating)):
             raise ValueError(f"offer {index} rating must be a number")
-        ranked.append({**offer, "total": round(price + shipping, 2)})
-    return sorted(
-        ranked,
-        key=lambda offer: (offer["total"], -(offer.get("rating") or 0)),
-    )
+        total = round(price + shipping, 2)
+        ranked.append({**offer, "total": total,
+                       "unit_price": round(total / quantity, 2)})
+    ranked.sort(key=lambda offer: (offer["unit_price"],
+                                   -(offer.get("rating") or 0)))
+    if ranked:
+        worst = max(offer["unit_price"] for offer in ranked)
+        for offer in ranked:
+            offer["saves_vs_worst"] = round(worst - offer["unit_price"], 2)
+    return ranked
 
 
 def overlay_card(title, lines, width=42):

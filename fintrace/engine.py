@@ -189,6 +189,23 @@ class FinTrace:
             for digit in "123456789"
         }
 
+    def categories(self):
+        """Money in/out per category -- where did it actually go?"""
+        self.categorize()
+        grouped = defaultdict(lambda: {"total": 0.0, "count": 0})
+        for row in self.rows:
+            grouped[row["category"]]["total"] += row["amount"]
+            grouped[row["category"]]["count"] += 1
+        return {name: {"total": round(v["total"], 2), "count": v["count"]}
+                for name, v in sorted(grouped.items(),
+                                      key=lambda kv: kv[1]["total"])}
+
+    def flag_counts(self, threshold=10000):
+        counts = Counter()
+        for anomaly in self.anomalies(threshold):
+            counts.update(anomaly["flags"])
+        return dict(counts)
+
     def entities(self):
         grouped = defaultdict(lambda: {"total": 0.0, "count": 0})
         for row in self.rows:
@@ -236,4 +253,12 @@ class FinTrace:
                 f"{description} {anomaly['amount']} "
                 f"[{', '.join(anomaly['flags'])}]"
             )
+        lines += ["", "## Categories", ""]
+        for name, values in self.categories().items():
+            lines.append(f"- {name}: {values['total']} "
+                         f"({values['count']} entries)")
+        lines += ["", "## Entity totals", ""]
+        for name, values in self.entities().items():
+            lines.append(f"- {name}: {values['total']} "
+                         f"({values['count']} entries)")
         return "\n".join(lines) + "\n"

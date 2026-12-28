@@ -259,9 +259,10 @@ def export_bundle(agent, profile=None):
         "exported_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "profile": profile or {"username": "guest"},
         "memories": json.loads(agent.memory.export_json()),
-        "tasks": list(agent.tasks),
-        "lists": {k: list(v) for k, v in agent.lists.items()},
+        "tasks": [dict(t) for t in agent.tasks],
+        "lists": agent.lists_view(),
         "ledger": [dict(e) for e in agent.ledger],
+        "glossary": dict(agent.glossary),
         "near": {"consent": dict(agent.near.consent),
                  "items": agent.near.timeline()},
     }
@@ -280,22 +281,50 @@ def import_bundle(agent, bundle):
                 item["text"], item.get("source") or "import",
                 item.get("tags") or "")
             counts["memories"] += bool(result.get("stored"))
+    known_tasks = {t["text"].lower() for t in agent.tasks}
     for task in bundle.get("tasks") or []:
-        if isinstance(task, str) and task not in agent.tasks:
-            agent.tasks.append(task)
+        # v1 bundles carried plain strings; current ones carry dicts.
+        if isinstance(task, str):
+            task = {"text": task}
+        if (isinstance(task, dict) and isinstance(task.get("text"), str)
+                and task["text"].lower() not in known_tasks):
+            try:
+                added = agent.add_task(
+                    task["text"], due=task.get("due"),
+                    priority=task.get("priority") or "normal")
+            except ValueError:
+                continue
+            if task.get("done"):
+                agent.set_task_done(added["id"], True)
+            known_tasks.add(task["text"].lower())
             counts["tasks"] += 1
     for name, items in (bundle.get("lists") or {}).items():
         if not isinstance(items, list):
             continue
         existing = agent.lists.setdefault(str(name), [])
+        known = {i["text"].lower() for i in existing}
         for item in items:
-            if isinstance(item, str) and item not in existing:
-                existing.append(item)
+            if isinstance(item, str):
+                item = {"text": item, "done": False}
+            if (isinstance(item, dict)
+                    and isinstance(item.get("text"), str)
+                    and item["text"].lower() not in known):
+                existing.append({"text": item["text"],
+                                 "done": bool(item.get("done"))})
+                known.add(item["text"].lower())
                 counts["list_items"] += 1
+    known_ledger = {(e.get("action"), e.get("amount")) for e in agent.ledger}
     for entry in bundle.get("ledger") or []:
-        if isinstance(entry, dict) and entry not in agent.ledger:
-            agent.ledger.append({k: entry.get(k) for k in
-                                 ("action", "amount", "status")})
+        if (isinstance(entry, dict) and entry.get("action")
+                and (entry.get("action"), entry.get("amount"))
+                not in known_ledger):
+            agent.ledger.append({
+                "id": agent._id(), "action": entry["action"],
+                "amount": entry.get("amount") or 0,
+                "status": entry.get("status") or "approval_required"})
+            known_ledger.add((entry.get("action"), entry.get("amount")))
+    for word, meaning in (bundle.get("glossary") or {}).items():
+        agent.glossary.setdefault(str(word).lower(), str(meaning))
     near = bundle.get("near") or {}
     for person, ok in (near.get("consent") or {}).items():
         agent.near.set_consent(str(person), bool(ok))
@@ -308,4 +337,5 @@ def import_bundle(agent, bundle):
         if key not in known and all(isinstance(v, str) for v in key):
             if agent.near.share(*key).get("shared"):
                 counts["near"] += 1
+    agent.save()
     return {"imported": counts}

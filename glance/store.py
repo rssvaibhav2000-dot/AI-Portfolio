@@ -53,6 +53,11 @@ class MemoryStore:
                 );
                 """
             )
+            columns = {row[1] for row in
+                       self.db.execute("PRAGMA table_info(mem)")}
+            if "pinned" not in columns:  # migrate older databases
+                self.db.execute(
+                    "ALTER TABLE mem ADD COLUMN pinned INTEGER DEFAULT 0")
             self.db.commit()
 
     def close(self):
@@ -148,10 +153,48 @@ class MemoryStore:
                     "source": row["source"],
                     "tags": row["tags"],
                     "created": row["created"],
+                    "pinned": bool(row.get("pinned")),
                     "score": round(score, 3),
                     "provenance": row["source"],
                 })
-        return sorted(out, key=lambda item: -item["score"])[:limit]
+        return sorted(out, key=lambda item: (not item["pinned"],
+                                             -item["score"]))[:limit]
+
+    # -- browse / pin / delete ------------------------------------------
+    def list_memories(self, limit=50, pinned_only=False):
+        """Recent visible memories, pinned first -- for browsing."""
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise ValueError("limit must be a positive integer")
+        with self._lock:
+            rows = self._visible_rows()
+        if pinned_only:
+            rows = [r for r in rows if r.get("pinned")]
+        rows.sort(key=lambda r: (not r.get("pinned"), -r["id"]))
+        return [{"id": r["id"], "text": r["text"], "source": r["source"],
+                 "tags": r["tags"], "created": r["created"],
+                 "pinned": bool(r.get("pinned"))}
+                for r in rows[:limit]]
+
+    def set_pinned(self, memory_id, pinned=True):
+        with self._lock:
+            cur = self.db.execute(
+                "UPDATE mem SET pinned = ? WHERE id = ?",
+                (int(bool(pinned)), memory_id))
+            self.db.commit()
+        if not cur.rowcount:
+            raise ValueError(f"no memory with id {memory_id}")
+        return {"id": memory_id, "pinned": bool(pinned)}
+
+    def delete(self, memory_id):
+        with self._lock:
+            row = self.db.execute(
+                "SELECT text FROM mem WHERE id = ?",
+                (memory_id,)).fetchone()
+            if row is None:
+                raise ValueError(f"no memory with id {memory_id}")
+            self.db.execute("DELETE FROM mem WHERE id = ?", (memory_id,))
+            self.db.commit()
+        return {"deleted": row[0]}
 
     def contradictions(self):
         """Pairs sharing >=3 content words where exactly one is negated."""
@@ -193,8 +236,8 @@ class MemoryStore:
         with self._lock:
             rows = self._visible_rows()
         return json.dumps(
-            [{"text": r["text"], "source": r["source"], "tags": r["tags"]}
-             for r in rows],
+            [{"text": r["text"], "source": r["source"], "tags": r["tags"],
+              "pinned": bool(r.get("pinned"))} for r in rows],
             indent=2,
         )
 
@@ -211,9 +254,12 @@ class MemoryStore:
                     item.get("text"), str):
                 raise ValueError(
                     f"import item {index} must be an object with text")
-            results.append(self.capture(
+            result = self.capture(
                 item["text"],
                 item.get("source", "import"),
                 item.get("tags", ""),
-            ))
+            )
+            if item.get("pinned") and result.get("id"):
+                self.set_pinned(result["id"], True)
+            results.append(result)
         return results

@@ -14,9 +14,18 @@ cd AI-Portfolio
 python3 server.py   # then open http://127.0.0.1:8765
 ```
 
-The browser UI has a toggle for each module — **AANVI, GLANCE, NEAR,
-FINTRACE, WORLDLENS, BUYWISE, OVERLAY, PROFILE** — and every panel is wired to
-the real local code below. Click **Load demo data** to see it populated.
+The browser UI opens on **TODAY** — tasks due, approvals waiting for
+your OK, pinned memories, quick add and search-everything — with a
+toggle for each module: **AANVI, GLANCE, NEAR, FINTRACE, WORLDLENS,
+BUYWISE, OVERLAY, PROFILE**. Every panel is wired to the real local
+code below. Click **Try with sample data** to see it populated.
+Accessibility is built in, not bolted on: keyboard section navigation
+(arrow keys, `/` for search), screen-reader live regions and labels,
+visible focus, 44px touch targets, reduced-motion support, and
+**Larger text** / **High contrast** toggles that remember your choice.
+Every feature is reachable from the page — add/remove shops in
+BUYWISE, import memories in GLANCE, save profile changes, pick a due
+date without typing, and a plain-words list of everything you can ask.
 No install step: Python 3.9+ standard library only.
 
 ```bash
@@ -26,35 +35,42 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 90 tests
+python3 -m unittest discover -s tests -v   # 106 tests
 ```
 
-CLI memory persists in `./aanvi.db` / `./glance.db`
-(override with `AANVI_DB` / `GLANCE_DB`).
+Everything persists: memory in `./aanvi.db` / `./glance.db`
+(override with `AANVI_DB` / `GLANCE_DB`), and tasks, lists, approvals,
+NEAR and your own glossary words in a state file next to the database.
+Closing the app no longer wipes your day — guests included.
 
 ## What each part does
 - **GLANCE** (`glance/store.py`) — SQLite memory capture with provenance,
   per-source permissions (revoked sources vanish from recall, contradiction
-  checks and export), hash dedupe, TF-IDF recall, extractive summarize,
-  contradiction flags, JSON import/export.
+  checks and export), hash dedupe, TF-IDF recall, browse/pin/delete your
+  memories, extractive summarize, contradiction flags, JSON import/export.
 - **FINTRACE** (`fintrace/engine.py`, `fintrace/pdf.py`) — upload a PDF
   bank statement or CSV ledger in the UI (drag-and-drop, max 10 MB, file
   never leaves the machine), paste CSV, or use the CLI. Duplicate,
   round-amount, large-amount, weekend and bad-date anomalies with
-  source-line citations, Benford first-digit analysis, entity totals,
-  reconciliation, markdown evidence report. PDF reading uses the text
+  source-line citations, Benford first-digit analysis, entity and
+  category totals (where the money went), reconciliation, and a
+  downloadable markdown evidence report (**Save report** in the UI). PDF reading uses the text
   layer (standard library only); a scanned statement has none and is
   refused honestly — OCR is not bundled. Amount parsing accepts
   US/European formats, currency symbols and accounting negatives, and
   rejects garbage loudly.
 - **AANVI** (`aanvi/agent.py`) — rule-based command router over GLANCE:
-  remember/recall, tasks, lists, negotiation red-flag detection, keyword
-  language detection (English/Telugu/Hindi/Nepali/German roman text) and an
-  approval ledger that records consequential actions as
-  `approval_required` instead of executing them.
-- **Features** (`aanvi/features.py`) — NEAR consent-gated sharing,
-  WORLDLENS glossary lookup, BUYWISE delivered-total offer ranking,
-  OVERLAY fixed-width text cards.
+  remember/recall, tasks with due dates (`add task dentist tomorrow`,
+  `remind me to call mum friday`, `done 3`), check-off lists,
+  negotiation red-flag detection, keyword language detection
+  (English/Telugu/Hindi/Nepali/German roman text), a **today** view,
+  search across memories/tasks/lists/shared notes, and an approval
+  ledger: consequential actions wait as `approval_required` until you
+  approve or reject them (`approve 1`) — recorded, never executed.
+- **Features** (`aanvi/features.py`) — NEAR consent-gated sharing
+  (removable items), WORLDLENS glossary lookup plus your own saved
+  words, BUYWISE delivered-total and per-unit offer ranking with
+  savings vs the worst offer, OVERLAY cards you can copy.
 - **Integrations** (`integrations.py`, PROFILE tab) — truly-useful layer,
   all free and local:
   - *Local LLM (optional)*: **Ask local LLM** in AANVI talks to Ollama

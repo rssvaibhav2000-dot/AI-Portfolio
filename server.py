@@ -22,6 +22,11 @@ no network calls out. JSON API:
     POST /api/auth         {"action": "register"|"login"|"logout"|"me"|"update"}
     POST /api/llm          {"action": "status"|"ask", "text": "..."}
     POST /api/sync         {"action": "export"|"import", "bundle": {...}}
+    POST /api/today        {}  -> overdue/due/approvals/pinned at a glance
+    POST /api/search       {"query": "..."}  -> everything that matches
+    POST /api/tasks        {"action": "add"|"done"|"delete", ...}
+    POST /api/lists        {"action": "toggle"|"remove", "list", "item"}
+    POST /api/ledger       {"action": "approve"|"reject", "id": n}
 
 Login is optional and local: guests share one workspace, each profile
 gets its own agent/memory. The LLM is optional and local-only (Ollama
@@ -50,17 +55,23 @@ _INDEX = INDEX_HTML.encode("utf-8")
 
 def _state(agent):
     return {
-        "tasks": list(agent.tasks),
-        "lists": {name: list(items) for name, items in agent.lists.items()},
+        "tasks": [dict(t) for t in agent.tasks],
+        "lists": agent.lists_view(),
         "ledger": [dict(entry) for entry in agent.ledger],
+        "glossary": dict(agent.glossary),
+        "today": agent.today(),
     }
 
 
 def seed_demo(agent):
     """Sample data so every panel has something real to show."""
     agent.command("remember Berlin train platform nine")
-    agent.command("remember Passport renewal appointment on Friday")
-    agent.command("add task book dentist")
+    pinned = agent.command(
+        "remember Passport renewal appointment on Friday")
+    if pinned.get("id"):
+        agent.memory.set_pinned(pinned["id"], True)
+    agent.command("add task book dentist today")
+    agent.command("remind me to water the plants tomorrow")
     agent.command("add Oat Milk to Groceries")
     agent.command("add Coffee to Groceries")
     agent.command("request pay rent 500")
@@ -93,6 +104,42 @@ def handle_api(agent, path, data, ctx=None):
         return {"state": _state(agent)}
     if path == "/api/demo":
         return {"state": seed_demo(agent)}
+    if path == "/api/today":
+        return {"today": agent.today(), "state": _state(agent)}
+    if path == "/api/search":
+        return agent.search(_require(data, "query", str))
+    if path == "/api/tasks":
+        action = _require(data, "action", str)
+        if action == "add":
+            from aanvi.agent import parse_due, _parse_priority
+            body, due = parse_due(_require(data, "text", str))
+            body, priority = _parse_priority(body)
+            agent.add_task(body, due=data.get("due") or due,
+                           priority=data.get("priority") or priority)
+        elif action in ("done", "undone"):
+            agent.set_task_done(int(data["id"]), action == "done")
+        elif action == "delete":
+            agent.delete_task(int(data["id"]))
+        else:
+            raise ValueError(f"unknown tasks action {action!r}")
+        return {"state": _state(agent)}
+    if path == "/api/lists":
+        action = _require(data, "action", str)
+        name = _require(data, "list", str)
+        item = _require(data, "item", str)
+        if action == "toggle":
+            agent.set_list_item_done(name, item, bool(data.get("done")))
+        elif action == "remove":
+            agent.remove_list_item(name, item)
+        else:
+            raise ValueError(f"unknown lists action {action!r}")
+        return {"state": _state(agent)}
+    if path == "/api/ledger":
+        action = _require(data, "action", str)
+        if action not in ("approve", "reject"):
+            raise ValueError(f"unknown ledger action {action!r}")
+        entry = agent.decide_ledger(int(data["id"]), action == "approve")
+        return {"entry": entry, "state": _state(agent)}
     if path == "/api/glance":
         action = _require(data, "action", str)
         store = agent.memory
@@ -106,8 +153,20 @@ def handle_api(agent, path, data, ctx=None):
             return {"summary": store.summarize(_require(data, "text", str))}
         if action == "export":
             return {"json": store.export_json()}
+        if action == "import":
+            results = store.import_json(_require(data, "json", str))
+            return {"imported": sum(bool(r.get("stored"))
+                                    for r in results)}
         if action == "contradictions":
             return {"contradictions": store.contradictions()}
+        if action == "list":
+            return {"memories": store.list_memories(
+                limit=int(data.get("limit") or 50))}
+        if action == "pin":
+            return store.set_pinned(int(data["id"]),
+                                    bool(data.get("pinned", True)))
+        if action == "delete":
+            return store.delete(int(data["id"]))
         if action == "permission":
             source = _require(data, "source", str)
             store.set_permission(source, bool(data.get("allowed")))
@@ -118,11 +177,18 @@ def handle_api(agent, path, data, ctx=None):
         if action == "consent":
             person = _require(data, "person", str)
             agent.near.set_consent(person, bool(data.get("ok")))
+            agent.save()
             return {"person": person, "consent": bool(data.get("ok"))}
         if action == "share":
-            return agent.near.share(_require(data, "person", str),
-                                    data.get("kind") or "note",
-                                    _require(data, "text", str))
+            result = agent.near.share(_require(data, "person", str),
+                                      data.get("kind") or "note",
+                                      _require(data, "text", str))
+            agent.save()
+            return result
+        if action == "delete":
+            result = agent.near.delete(int(data["id"]))
+            agent.save()
+            return result
         if action == "timeline":
             return {"items": agent.near.timeline(),
                     "consent": dict(agent.near.consent)}
@@ -133,7 +199,14 @@ def handle_api(agent, path, data, ctx=None):
         expected = _number(data, "expected", 0)
         return _fintrace_result(trace, threshold, expected)
     if path == "/api/worldlens":
-        return {"glossary": worldlens(_require(data, "text", str))}
+        if data.get("action") == "add_word":
+            word = _require(data, "word", str).strip().lower()
+            agent.glossary[word] = _require(data, "meaning", str).strip()
+            agent.save()
+            return {"glossary": dict(agent.glossary), "added": word}
+        return {"glossary": worldlens(_require(data, "text", str),
+                                      agent.glossary),
+                "your_words": dict(agent.glossary)}
     if path == "/api/buywise":
         offers = data.get("offers")
         if not isinstance(offers, list) or not offers:
@@ -210,6 +283,8 @@ def _fintrace_result(trace, threshold, expected):
         "rows": len(trace.rows),
         "anomalies": trace.anomalies(threshold),
         "entities": trace.entities(),
+        "categories": trace.categories(),
+        "flag_counts": trace.flag_counts(threshold),
         "benford": trace.benford(),
         "reconcile": trace.reconcile(expected),
         "report": trace.report_md(),
@@ -237,7 +312,9 @@ def make_server(host="127.0.0.1", port=8765, agent=None, profiles=None,
     profiles = profiles if profiles is not None else ProfileStore(
         os.path.join(data_dir, "profiles.db") if data_dir else ":memory:")
     llm = llm if llm is not None else LocalLLM()
-    agents = {"guest": agent if agent is not None else Aanvi()}
+    guest_db = (os.path.join(data_dir, "guest.db")
+                if data_dir else ":memory:")
+    agents = {"guest": agent if agent is not None else Aanvi(guest_db)}
     lock = threading.Lock()
 
     def agent_for(profile):

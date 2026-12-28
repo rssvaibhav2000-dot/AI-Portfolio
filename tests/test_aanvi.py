@@ -18,19 +18,23 @@ class TestAgentCommands(unittest.TestCase):
         self.assertIn("platform nine", results[0]["text"])
 
     def test_tasks_and_lists_preserve_case(self):
+        tasks = self.agent.command("add task Call the Bank")["tasks"]
+        self.assertEqual([t["text"] for t in tasks], ["Call the Bank"])
+        self.assertFalse(tasks[0]["done"])
         self.assertEqual(
-            self.agent.command("add task Call the Bank")["tasks"],
+            [t["text"] for t in self.agent.command("tasks")["tasks"]],
             ["Call the Bank"])
-        self.assertEqual(self.agent.command("tasks")["tasks"],
-                         ["Call the Bank"])
         lists = self.agent.command("add Oat Milk To Groceries")["lists"]
-        self.assertEqual(lists, {"Groceries": ["Oat Milk"]})
+        self.assertEqual(lists, {"Groceries": [
+            {"text": "Oat Milk", "done": False}]})
         self.assertEqual(self.agent.command("lists")["lists"], lists)
 
     def test_returned_state_is_a_copy(self):
         self.agent.command("add task one")
         self.agent.command("tasks")["tasks"].append("injected")
-        self.assertEqual(self.agent.command("tasks")["tasks"], ["one"])
+        self.assertEqual(
+            [t["text"] for t in self.agent.command("tasks")["tasks"]],
+            ["one"])
 
     def test_request_command_and_ledger(self):
         entry = self.agent.command("request pay rent 500")

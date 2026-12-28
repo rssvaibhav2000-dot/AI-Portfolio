@@ -49,13 +49,21 @@ class TestUiApi(unittest.TestCase):
         self.assertEqual(status, 200)
         for name in MODULES:
             self.assertIn(name, body)
-        self.assertIn("Load demo data", body)
+        self.assertIn("Try with sample data", body)
         self.assertNotIn("POST /command {text}</p>", body)  # old bare page
+        # Plain user language: no backend/code jargon in the page.
+        for plain in ("Ask Aanvi", "Waiting for your OK", "Check my entries",
+                      "Download my data", "stays on this device"):
+            self.assertIn(plain, body)
+        for jargon in ("TF-IDF", "provenance", "Benford", "approval_required",
+                       "Export JSON", "local LLM", "forensic"):
+            self.assertNotIn(jargon, body)
 
     def test_demo_seeds_state(self):
         status, data = self.post("/api/demo", {})
         self.assertEqual(status, 200)
-        self.assertIn("book dentist", data["state"]["tasks"])
+        self.assertIn("book dentist",
+                      [t["text"] for t in data["state"]["tasks"]])
         self.assertEqual(data["state"]["ledger"][0]["status"],
                          "approval_required")
 
