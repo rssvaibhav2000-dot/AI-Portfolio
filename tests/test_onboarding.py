@@ -47,7 +47,7 @@ class OnboardingTests(unittest.TestCase):
                 'class="onboard-scene"', 'class="orbit-ring r1"',
                 'class="orbit-chip oc-today"', 'class="orbit-chip oc-near"',
                 'class="orbit-chip oc-fintrace"',
-                "Fourteen ways to help",
+                "14 ways to help",
                 "Your space stays yours",
                 "Talk or type anywhere",
                 # dawn signature, not the stock blue/purple gradient

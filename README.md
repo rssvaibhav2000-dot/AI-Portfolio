@@ -1,33 +1,41 @@
-# AI Portfolio — AANVI · GLANCE · FINTRACE
+# Aanvi Master
 
-Free-route, local-first, Python standard library only. No paid APIs, no keys,
-no cloud calls. Requires Python 3.9+.
+Your own Aanvi. 14 ways to help you.
 
-Merged architecture: **AANVI** is the agent, **GLANCE** is its memory layer,
-**FINTRACE** is the specialist forensic-accounting niche. NEAR, WORLDLENS,
-BUYWISE and OVERLAY live as features inside AANVI instead of separate shells.
+Talk or type in every module. She learns your name, tone and interests.
+Your profile keeps your day separate from everyone else.
 
-## Get her on your phone — no terminal, no code
+## Open on your phone
+
+The permanent shareable link will sit here once hosting is verified live.
+Until then, use the deploy button below or run it locally. No fake link. No card.
 
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/rssvaibhav2000-dot/AI-Portfolio)
 
-Tap deploy, sign in with GitHub, tap Apply, open your new address on
-the phone, then **Install Aanvi** (Android, one tap) or
-**Share → Add to Home Screen** (iPhone — Apple allows no install
-button). She lives on your home screen: tap her icon, tap
-**Talk to Aanvi**, speak — reminders, memories, lists, browser and
-your daily brief happen while you talk. Honest limits (free tier
-sleeps and can lose files; microphone needs your tap; a closed app
-cannot run by itself) and the always-on free route:
-[docs/HOME-SCREEN-AND-BROWSER.md](docs/HOME-SCREEN-AND-BROWSER.md).
+1. Open the link on your phone.
+2. Create your profile. That is the first screen.
+3. iPhone: Share, then Add to Home Screen.
+4. Android: Install Aanvi, or Add to Home Screen.
+5. Tap her icon. Tap Talk. Speak or type.
 
-## Preview
+Free hosting can sleep. Your profile data needs the host to keep its files.
+Read [Free cloud](docs/FREE-CLOUD.md) before you rely on a free host.
 
-| | |
-|---|---|
-| ![Talk-first home](docs/preview/talk-home.svg) | ![Browser and background checks](docs/preview/browser-checks.svg) |
-| ![NEAR long-distance](docs/preview/near.svg) | ![Learn and Study](docs/preview/learn-study.svg) |
-| ![Brains and Grow](docs/preview/brains-grow.svg) | ![Apps and money checks](docs/preview/apps-money.svg) |
+## See her first
+
+Real screens from the running app. Login first. Then all 14 modules.
+
+| Login | TODAY | AANVI |
+|---|---|---|
+| ![Login](docs/preview/00-login.svg) | ![TODAY](docs/preview/01-today.svg) | ![AANVI](docs/preview/02-aanvi.svg) |
+| **BROWSER** | **GLANCE** | **NEAR** |
+| ![BROWSER](docs/preview/03-browser.svg) | ![GLANCE](docs/preview/04-glance.svg) | ![NEAR](docs/preview/05-near.svg) |
+| **FINTRACE** | **WORLDLENS** | **BUYWISE** |
+| ![FINTRACE](docs/preview/06-fintrace.svg) | ![WORLDLENS](docs/preview/07-worldlens.svg) | ![BUYWISE](docs/preview/08-buywise.svg) |
+| **OVERLAY** | **APPS** | **LEARN** |
+| ![OVERLAY](docs/preview/09-overlay.svg) | ![APPS](docs/preview/10-apps.svg) | ![LEARN](docs/preview/11-learn.svg) |
+| **STUDY** | **GROW** | **PROFILE** |
+| ![STUDY](docs/preview/12-study.svg) | ![GROW](docs/preview/13-grow.svg) | ![PROFILE](docs/preview/14-profile.svg) |
 
 ## Try the demo (2 minutes)
 
@@ -168,7 +176,7 @@ python3 -m aanvi.cli "add Oat Milk to Groceries"
 python3 -m aanvi.cli "request pay rent 500"   # ledger: approval_required
 python3 -m glance.cli summarize "Long text here. More text. Even more."
 python3 -m fintrace.cli sample_ledger.csv 23000
-python3 -m unittest discover -s tests -v   # 277 tests
+python3 -m unittest discover -s tests -v   # 285 tests
 ```
 
 Everything persists: memory in `./aanvi.db` / `./glance.db`

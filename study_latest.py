@@ -20,6 +20,18 @@ CHANGE_WORDS = (
     "guideline", "guidelines", "study finds", "researchers found",
     "announced", "launched", "changed", "change", "now shows",
 )
+GENERIC_TERMS = {
+    "ago", "check", "classroom", "classrooms", "connect", "current",
+    "day", "days", "found", "guidance", "guide", "helps", "hour",
+    "hours", "latest", "plant", "teachers", "view",
+    "month", "months", "new", "notes", "research", "researchers",
+    "says", "study", "teaching", "today", "update", "updated",
+    "week", "weeks", "year", "years", "yesterday",
+    "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep",
+    "oct", "nov", "dec", "january", "february", "march", "april",
+    "june", "july", "august", "september", "october", "november",
+    "december",
+}
 
 
 def _clean(value, limit=500):
@@ -124,6 +136,12 @@ def normalise_sources(results, today=None, limit=8):
                 date = datetime.date.fromisoformat(str(date)[:10]).isoformat()
             except ValueError:
                 date = None
+        snippet = re.sub(
+            r"^(?:\d{1,2}\s+[A-Za-z]{3,9}\s+20\d{2}|"
+            r"[A-Za-z]{3,9}\s+\d{1,2},?\s+20\d{2}|"
+            r"20\d{2}[-/]\d{1,2}[-/]\d{1,2}|"
+            r"\d+\s+(?:hour|day|week|month|year)s?\s+ago|"
+            r"today|yesterday)[.:]?\s+", "", snippet, flags=re.I)
         host = (urllib.parse.urlsplit(url).hostname or "").lower()
         site = host[4:] if host.startswith("www.") else host
         sources.append({
@@ -245,7 +263,7 @@ def compare(material, sources, today=None):
     web_text = " ".join(source["title"] + " " + source["snippet"]
                         for source in sources)
     web_terms = [term for term in study_materials.key_terms(web_text, 40)
-                 if term not in known]
+                 if term not in known and term not in GENERIC_TERMS]
     uploaded = (material or {}).get("uploaded")
     changed = []
     for source in sources:
@@ -256,7 +274,8 @@ def compare(material, sources, today=None):
         if any(word in lower for word in CHANGE_WORDS):
             reasons.append("Words point to an update")
         fresh = [term for term in study_materials.key_terms(lower, 20)
-                 if term not in known][:4]
+                 if term not in known
+                 and term not in GENERIC_TERMS][:4]
         if fresh:
             reasons.append("New words to check: " + ", ".join(fresh))
         if reasons:

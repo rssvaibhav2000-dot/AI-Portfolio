@@ -549,7 +549,7 @@ pre,iframe,img,video{max-width:100%}
    <span class="orbit-chip oc-study"><i></i>STUDY</span>
    <span class="orbit-chip oc-grow"><i></i>GROW</span>
    <span class="orbit-chip oc-profile"><i></i>PROFILE</span>
-   <p class="scene-line">Fourteen ways to help <b>you.</b></p>
+   <p class="scene-line">14 ways to help <b>you.</b></p>
   </div>
   <div class="onboard-form">
    <h2 id="onboardTitle">Hi, I'm Aanvi.</h2>
@@ -3327,7 +3327,7 @@ function latestSourceHtml(source){
     `<span class="muted small">${esc(source.site)} · ${esc(source.date_label)} · checked ${esc(source.checked_label)}</span>` +
     (source.snippet ? `<br>${esc(source.snippet)}` : "") + `</li>`;
 }
-function renderLatest(latest){
+window.renderLatest = function renderLatest(latest){
   if(!latest) return;
   const material = latest.from_material || {};
   const support = latest.assignment_support;
@@ -3361,7 +3361,7 @@ function renderLatest(latest){
         (question.url ? `<br><a href="${esc(question.url)}" target="_blank" rel="noopener">Open source</a> <span class="muted small">${esc(question.date_label || "")}</span>` : "") +
         `</li>`).join("") + "</ol></details>" : "") +
     `<p class="muted small">${esc(latest.comparison_note || "")} ${esc(latest.note || "")}</p>`;
-}
+};
 $("#materialLatestGo").onclick = async () => {
   const material = currentMaterial();
   show($("#latestOut"), "Checking the web now.");
